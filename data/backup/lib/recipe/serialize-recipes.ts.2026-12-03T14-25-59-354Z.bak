@@ -1,0 +1,126 @@
+/*
+path :           lib/recipe/serialize-recipes.ts
+tag :            ["recipe", "serialize", "json", "export", "import"]
+projectId:       <UltimateBaseApp>
+type:            helper
+generic:         true
+
+role:            Sérialise des Recipe (Prisma, avec relations ingredients/steps
+                 incluses) en JSON compatible avec importRecipesSchema. Convertit
+                 les Date en ISO et normalise les champs null en undefined pour
+                 rester conforme au schéma Zod côté import. Ne lève jamais.
+
+flow:            serializeRecipesToImportJson(recipes) → map → objet
+                 RecipeContentInput → { recipes: [...] } → JSON.stringify
+                 parseRecipesJson(raw) → JSON.parse → importRecipesSchema.parse
+
+ecosystem:       Recipe = [
+                   "@/app/(app)/business/reciepe/[id]/edit/page.tsx",
+                   "@/app/(app)/business/reciepe/[id]/page.tsx",
+                   "@/app/(app)/business/reciepe/actions.ts",
+                   "@/app/(app)/business/reciepe/new/page.tsx",
+                   "@/app/(app)/business/reciepe/page.tsx",
+                   "@/app/(app)/business/reciepe/trash/page.tsx",
+                   "@/components/recipe/DeleteRecipeButton.tsx",
+                   "@/components/recipe/HardDeleteRecipeButton.tsx",
+                   "@/components/recipe/RecipeCard.tsx",
+                   "@/components/recipe/RecipeForm.tsx",
+                   "@/components/recipe/RecipeImportExport.tsx",
+                   "@/components/recipe/RestoreRecipeButton.tsx",
+                   "@/lib/recipe/serialize-recipes.ts",
+                   "@/lib/validations/recipe.ts",
+                 ]
+relatedFiles:    ["@/lib/validations/recipe.ts",
+                  "@/app/(app)/business/reciepe/page.tsx",
+                  "@/components/recipe/RecipeImportExport.tsx"]
+imports:         ["@/lib/validations/recipe"]
+exports:         ["serializeRecipesToImportJson", "parseRecipesJson"]
+useBy:           ["@/app/(app)/business/reciepe/page.tsx",
+                  "@/components/recipe/RecipeImportExport.tsx"]
+
+userStories:     ["*en tant que développeur je veux exporter/importer les recettes en JSON"]
+status:          wip
+pathChecked:     ✘false
+metaDataChecked: ✘false
+scriptChecked:   ✘false
+*/
+import {
+  importRecipesSchema,
+  type RecipeContentInput,
+  type ImportRecipesInput,
+} from "@/lib/validations/recipe";
+
+type RecipeRowWithRelations = {
+  id: string;
+  displayOrder: number;
+  category: string;
+  cuisine: string;
+  difficulty: string;
+  language: string;
+  title: string;
+  slug: string;
+  description: string | null;
+  status: string;
+  prepMinutes: number | null;
+  cookMinutes: number | null;
+  servings: number | null;
+  allergen: string[];
+  ingredients: Array<{
+    ingredientCategory: string;
+    name: string;
+    description: string | null;
+    quantity: number | null;
+    unit: string | null;
+    position: number;
+    allergen: string[];
+  }>;
+  steps: Array<{
+    position: number;
+    instruction: string;
+    durationMin: number | null;
+  }>;
+};
+
+export function serializeRecipesToImportJson(
+  recipes: RecipeRowWithRelations[],
+): string {
+  const payload: ImportRecipesInput = {
+    recipes: recipes.map<RecipeContentInput>((r) => ({
+      title: r.title,
+      slug: r.slug,
+      description: r.description ?? null,
+      category: r.category,
+      cuisine: r.cuisine,
+      difficulty: r.difficulty as RecipeContentInput["difficulty"],
+      language: r.language,
+      status: r.status as RecipeContentInput["status"],
+      prepMinutes: r.prepMinutes,
+      cookMinutes: r.cookMinutes,
+      servings: r.servings,
+      displayOrder: r.displayOrder,
+      allergen: r.allergen as RecipeContentInput["allergen"],
+      ingredients: r.ingredients.map((ing) => ({
+        ingredientCategory:
+          ing.ingredientCategory as RecipeContentInput["ingredients"][number]["ingredientCategory"],
+        name: ing.name,
+        description: ing.description,
+        quantity: ing.quantity,
+        unit: ing.unit,
+        position: ing.position,
+        allergen: ing.allergen as RecipeContentInput["ingredients"][number]["allergen"],
+      })),
+      steps: r.steps.map((s) => ({
+        position: s.position,
+        instruction: s.instruction,
+        durationMin: s.durationMin,
+      })),
+    })),
+  };
+
+  return JSON.stringify(payload, null, 2);
+}
+
+export function parseRecipesJson(raw: string): ImportRecipesInput {
+  const json = JSON.parse(raw) as unknown;
+  return importRecipesSchema.parse(json);
+}

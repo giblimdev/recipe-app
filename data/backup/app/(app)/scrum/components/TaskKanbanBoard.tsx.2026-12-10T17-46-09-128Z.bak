@@ -1,0 +1,91 @@
+/*
+path :           app/(app)/scrum/components/TaskKanbanBoard.tsx
+tag :            ["scrum", "kanban", "task", "client", "dnd", "truncate"]
+projectId:       <UltimateBaseApp>
+type:            component
+generic:         false
+
+role:            Vue kanban des Tasks, colonnes = À faire / Terminé
+                 (done = false / true). Réutilise DndBoard.
+                 FIX OVERFLOW : un renderItem personnalisé est fourni à
+                 DndBoard pour tronquer le titre (truncate + overflow-hidden)
+                 au lieu de laisser le texte déborder de la carte.
+                 Le titre complet reste accessible via title (tooltip natif).
+                 Le DnD vertical reste actif via ScrumSortableView.
+                 "use client" justifié : DndBoard est client.
+flow:            TaskKanbanBoard({ tasks }) → colonnes TODO/DONE → items
+                 DndItem[] → <DndBoard onMove onReorder renderItem />.
+ecosystem:       Scrum = [
+                   "@/app/(app)/scrum/components/TaskKanbanBoard.tsx",
+                   "@/app/(app)/scrum/components/DndBoard.tsx",
+                   "@/app/(app)/scrum/components/items/TaskItem.tsx",
+                   "@/lib/scrum/types.ts",
+                 ]
+relatedFiles:    ["@/app/(app)/scrum/components/DndBoard.tsx",
+                  "@/app/(app)/scrum/components/items/TaskItem.tsx",
+                  "@/lib/scrum/types.ts"]
+imports:         ["react",
+                  "@/app/(app)/scrum/components/DndBoard",
+                  "@/lib/scrum/types"]
+exports:         ["TaskKanbanBoard", "TaskKanbanBoardProps"]
+useBy:           ["@/app/(app)/scrum/projects/[projectId]/tasks/page.tsx"]
+
+userStories:     ["*en tant qu'utilisateur je veux voir mes tâches en colonnes par état",
+                  "*en tant qu'utilisateur je veux que les titres longs ne débordent pas des cartes en kanban"]
+status:          planned
+pathChecked:     ✔true
+metaDataChecked: ✔true
+scriptChecked:   ✘false
+*/
+
+"use client";
+
+import * as React from "react";
+import {
+  DndBoard,
+  type DndColumn,
+  type DndItem,
+} from "@/app/(app)/scrum/components/DndBoard";
+import type { Task } from "@/lib/scrum/types";
+
+const COLUMNS: DndColumn[] = [
+  { id: "OPEN", label: "À faire" },
+  { id: "DONE", label: "Terminé" },
+];
+
+export type TaskKanbanBoardProps = { tasks: Task[] };
+
+export function TaskKanbanBoard({ tasks }: TaskKanbanBoardProps) {
+  const items = React.useMemo<DndItem[]>(
+    () =>
+      tasks
+        .slice()
+        .sort((a, b) => a.position - b.position)
+        .map((t) => ({
+          id: t.id,
+          label: t.title,
+          columnId: t.done ? "DONE" : "OPEN",
+        })),
+    [tasks],
+  );
+
+  return (
+    <DndBoard
+      items={items}
+      columns={COLUMNS}
+      renderItem={(item) => (
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+          <span className="min-w-0 flex-1 truncate text-sm" title={item.label}>
+            {item.label}
+          </span>
+        </div>
+      )}
+      onMove={async () => {
+        /* Déplacement de statut : à implémenter via updateTask. */
+      }}
+      onReorder={async () => {
+        /* Réordonnancement intra-colonne : géré par ScrumSortableView. */
+      }}
+    />
+  );
+}

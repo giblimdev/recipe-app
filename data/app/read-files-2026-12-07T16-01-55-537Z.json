@@ -1,0 +1,82 @@
+{
+  "generatedAt": "2026-12-07T16:01:55.537Z",
+  "root": "C:\\Users\\jean-philippe\\Desktop\\ultimate-base-app-V3",
+  "fileCount": 5,
+  "files": [
+    {
+      "path": "app/actions/team/createTeam.ts",
+      "type": "action",
+      "header": {
+        "ok": true,
+        "header": {
+          "path": "app/actions/team/createTeam.ts",
+          "type": "action",
+          "projectId": "<UltimateBaseApp>",
+          "generic": false,
+          "status": "wip"
+        }
+      },
+      "content": "/*\r\npath :           app/actions/team/createTeam.ts\r\ntag :            [\"team\", \"action\", \"create\", \"crud\", \"workspace\"]\r\nprojectId:       <UltimateBaseApp>\r\ntype:            action\r\ngeneric:         false\r\n\r\nrole:            Server Action de création d'une Team rattachée à un Workspace.\r\nflow:            \"use server\" → createTeamSchema → prisma.team.create →\r\n                 revalidatePath.\r\necosystem:       Workspace = [ ...voir lib/validations/workspace.ts... ]\r\nrelatedFiles:    [\"@/lib/validations/workspace\", \"@/lib/db\"]\r\nimports:         [\"server-only\", \"@/lib/validations/workspace\", \"@/lib/db\",\r\n                  \"next/cache\"]\r\nexports:         [\"createTeam\"]\r\nuseBy:           [\"@/components/workspace/TeamForm.tsx\"]\r\n\r\nuserStories:     [\"*en tant que je veux créer une équipe\"]\r\nstatus:          wip\r\npathChecked:     ✘false\r\nmetaDataChecked: ✘false\r\nscriptChecked:   ✘false\r\n*/\r\n\"use server\";\r\n\r\nimport \"server-only\";\r\nimport { revalidatePath } from \"next/cache\";\r\nimport { createTeamSchema } from \"@/lib/validations/workspace\";\r\nimport { prisma } from \"@/lib/db\";\r\n\r\nexport type CreateTeamResult =\r\n  | { ok: true; data: { id: string } }\r\n  | { ok: false; error: string };\r\n\r\nexport async function createTeam(raw: unknown): Promise<CreateTeamResult> {\r\n  const parsed = createTeamSchema.safeParse(raw);\r\n  if (!parsed.success) {\r\n    return {\r\n      ok: false,\r\n      error: parsed.error.issues[0]?.message ?? \"Entrée invalide\",\r\n    };\r\n  }\r\n\r\n  try {\r\n    const created = await prisma.team.create({\r\n      data: parsed.data,\r\n      select: { id: true },\r\n    });\r\n    revalidatePath(`/business/workspace/${parsed.data.workspaceId}/teams`);\r\n    return { ok: true, data: created };\r\n  } catch (error) {\r\n    return {\r\n      ok: false,\r\n      error: error instanceof Error ? error.message : \"Création impossible\",\r\n    };\r\n  }\r\n}"
+    },
+    {
+      "path": "app/actions/team/hardDeleteTeam.ts",
+      "type": "action",
+      "header": {
+        "ok": true,
+        "header": {
+          "path": "app/actions/team/hardDeleteTeam.ts",
+          "type": "action",
+          "projectId": "<UltimateBaseApp>",
+          "generic": false,
+          "status": "wip"
+        }
+      },
+      "content": "/*\r\npath :           app/actions/team/hardDeleteTeam.ts\r\ntag :            [\"team\", \"action\", \"hard-delete\", \"crud\", \"workspace\"]\r\nprojectId:       <UltimateBaseApp>\r\ntype:            action\r\ngeneric:         false\r\n\r\nrole:            Suppression définitive d'une Team archivée.\r\n                 Refuse si status != ARCHIVED (sécurité).\r\nflow:            \"use server\" → zod id → findUnique status → delete →\r\n                 revalidatePath.\r\necosystem:       Workspace = [ ...voir lib/validations/workspace.ts... ]\r\nrelatedFiles:    [\"@/lib/db\"]\r\nimports:         [\"server-only\", \"zod\", \"@/lib/db\", \"next/cache\"]\r\nexports:         [\"hardDeleteTeam\"]\r\nuseBy:           [\"@/app/(app)/business/workspace/[id]/teams/page.tsx\"]\r\n\r\nuserStories:     [\"*en tant que je veux supprimer définitivement une équipe\"]\r\nstatus:          wip\r\npathChecked:     ✘false\r\nmetaDataChecked: ✘false\r\nscriptChecked:   ✘false\r\n*/\r\n\"use server\";\r\n\r\nimport \"server-only\";\r\nimport { z } from \"zod\";\r\nimport { revalidatePath } from \"next/cache\";\r\nimport { prisma } from \"@/lib/db\";\r\n\r\nconst schema = z.object({ id: z.string().cuid() });\r\n\r\nexport type HardDeleteTeamResult = { ok: true } | { ok: false; error: string };\r\n\r\nexport async function hardDeleteTeam(\r\n  raw: unknown,\r\n): Promise<HardDeleteTeamResult> {\r\n  const parsed = schema.safeParse(raw);\r\n  if (!parsed.success) return { ok: false, error: \"Identifiant invalide\" };\r\n\r\n  try {\r\n    const found = await prisma.team.findUnique({\r\n      where: { id: parsed.data.id },\r\n      select: { status: true, workspaceId: true },\r\n    });\r\n    if (!found) return { ok: false, error: \"Équipe introuvable\" };\r\n    if (found.status !== \"ARCHIVED\") {\r\n      return {\r\n        ok: false,\r\n        error: \"L'équipe doit être archivée avant suppression définitive\",\r\n      };\r\n    }\r\n\r\n    await prisma.team.delete({ where: { id: parsed.data.id } });\r\n    revalidatePath(`/business/workspace/${found.workspaceId}/teams`);\r\n    return { ok: true };\r\n  } catch (error) {\r\n    return {\r\n      ok: false,\r\n      error: error instanceof Error ? error.message : \"Suppression impossible\",\r\n    };\r\n  }\r\n}"
+    },
+    {
+      "path": "app/actions/team/restoreTeam.ts",
+      "type": "action",
+      "header": {
+        "ok": true,
+        "header": {
+          "path": "app/actions/team/restoreTeam.ts",
+          "type": "action",
+          "projectId": "<UltimateBaseApp>",
+          "generic": false,
+          "status": "wip"
+        }
+      },
+      "content": "/*\r\npath :           app/actions/team/restoreTeam.ts\r\ntag :            [\"team\", \"action\", \"restore\", \"crud\", \"workspace\"]\r\nprojectId:       <UltimateBaseApp>\r\ntype:            action\r\ngeneric:         false\r\n\r\nrole:            Restaure une Team archivée (status → ACTIVE).\r\nflow:            \"use server\" → zod id → prisma.team.update\r\n                 { status: \"ACTIVE\" } → revalidatePath.\r\necosystem:       Workspace = [ ...voir lib/validations/workspace.ts... ]\r\nrelatedFiles:    [\"@/lib/db\"]\r\nimports:         [\"server-only\", \"zod\", \"@/lib/db\", \"next/cache\"]\r\nexports:         [\"restoreTeam\"]\r\nuseBy:           [\"@/app/(app)/business/workspace/[id]/teams/page.tsx\"]\r\n\r\nuserStories:     [\"*en tant que je veux restaurer une équipe\"]\r\nstatus:          wip\r\npathChecked:     ✘false\r\nmetaDataChecked: ✘false\r\nscriptChecked:   ✘false\r\n*/\r\n\"use server\";\r\n\r\nimport \"server-only\";\r\nimport { z } from \"zod\";\r\nimport { revalidatePath } from \"next/cache\";\r\nimport { prisma } from \"@/lib/db\";\r\n\r\nconst schema = z.object({ id: z.string().cuid() });\r\n\r\nexport type RestoreTeamResult = { ok: true } | { ok: false; error: string };\r\n\r\nexport async function restoreTeam(raw: unknown): Promise<RestoreTeamResult> {\r\n  const parsed = schema.safeParse(raw);\r\n  if (!parsed.success) return { ok: false, error: \"Identifiant invalide\" };\r\n\r\n  try {\r\n    const team = await prisma.team.update({\r\n      where: { id: parsed.data.id },\r\n      data: { status: \"ACTIVE\" },\r\n      select: { workspaceId: true },\r\n    });\r\n    revalidatePath(`/business/workspace/${team.workspaceId}/teams`);\r\n    return { ok: true };\r\n  } catch (error) {\r\n    return {\r\n      ok: false,\r\n      error: error instanceof Error ? error.message : \"Restauration impossible\",\r\n    };\r\n  }\r\n}"
+    },
+    {
+      "path": "app/actions/team/softDeleteTeam.ts",
+      "type": "action",
+      "header": {
+        "ok": true,
+        "header": {
+          "path": "app/actions/team/softDeleteTeam.ts",
+          "type": "action",
+          "projectId": "<UltimateBaseApp>",
+          "generic": false,
+          "status": "wip"
+        }
+      },
+      "content": "/*\r\npath :           app/actions/team/softDeleteTeam.ts\r\ntag :            [\"team\", \"action\", \"soft-delete\", \"crud\", \"workspace\"]\r\nprojectId:       <UltimateBaseApp>\r\ntype:            action\r\ngeneric:         false\r\n\r\nrole:            Soft delete d'une Team : status → ARCHIVED.\r\n                 Team n'a pas de deletedAt → on utilise status.\r\nflow:            \"use server\" → zod id → prisma.team.update\r\n                 { status: \"ARCHIVED\" } → revalidatePath.\r\necosystem:       Workspace = [ ...voir lib/validations/workspace.ts... ]\r\nrelatedFiles:    [\"@/lib/db\"]\r\nimports:         [\"server-only\", \"zod\", \"@/lib/db\", \"next/cache\"]\r\nexports:         [\"softDeleteTeam\"]\r\nuseBy:           [\"@/app/(app)/business/workspace/[id]/teams/page.tsx\"]\r\n\r\nuserStories:     [\"*en tant que je veux archiver une équipe\"]\r\nstatus:          wip\r\npathChecked:     ✘false\r\nmetaDataChecked: ✘false\r\nscriptChecked:   ✘false\r\n*/\r\n\"use server\";\r\n\r\nimport \"server-only\";\r\nimport { z } from \"zod\";\r\nimport { revalidatePath } from \"next/cache\";\r\nimport { prisma } from \"@/lib/db\";\r\n\r\nconst schema = z.object({ id: z.string().cuid() });\r\n\r\nexport type SoftDeleteTeamResult = { ok: true } | { ok: false; error: string };\r\n\r\nexport async function softDeleteTeam(\r\n  raw: unknown,\r\n): Promise<SoftDeleteTeamResult> {\r\n  const parsed = schema.safeParse(raw);\r\n  if (!parsed.success) return { ok: false, error: \"Identifiant invalide\" };\r\n\r\n  try {\r\n    const team = await prisma.team.update({\r\n      where: { id: parsed.data.id },\r\n      data: { status: \"ARCHIVED\" },\r\n      select: { workspaceId: true },\r\n    });\r\n    revalidatePath(`/business/workspace/${team.workspaceId}/teams`);\r\n    return { ok: true };\r\n  } catch (error) {\r\n    return {\r\n      ok: false,\r\n      error: error instanceof Error ? error.message : \"Archivage impossible\",\r\n    };\r\n  }\r\n}"
+    },
+    {
+      "path": "app/actions/team/updateTeam.ts",
+      "type": "action",
+      "header": {
+        "ok": true,
+        "header": {
+          "path": "app/actions/team/updateTeam.ts",
+          "type": "action",
+          "projectId": "<UltimateBaseApp>",
+          "generic": false,
+          "status": "wip"
+        }
+      },
+      "content": "/*\r\npath :           app/actions/team/updateTeam.ts\r\ntag :            [\"team\", \"action\", \"update\", \"crud\", \"workspace\"]\r\nprojectId:       <UltimateBaseApp>\r\ntype:            action\r\ngeneric:         false\r\n\r\nrole:            Server Action de mise à jour d'une Team.\r\nflow:            \"use server\" → updateTeamSchema → prisma.team.update →\r\n                 revalidatePath.\r\necosystem:       Workspace = [ ...voir lib/validations/workspace.ts... ]\r\nrelatedFiles:    [\"@/lib/validations/workspace\", \"@/lib/db\"]\r\nimports:         [\"server-only\", \"@/lib/validations/workspace\", \"@/lib/db\",\r\n                  \"next/cache\"]\r\nexports:         [\"updateTeam\"]\r\nuseBy:           [\"@/components/workspace/TeamForm.tsx\"]\r\n\r\nuserStories:     [\"*en tant que je veux modifier une équipe\"]\r\nstatus:          wip\r\npathChecked:     ✘false\r\nmetaDataChecked: ✘false\r\nscriptChecked:   ✘false\r\n*/\r\n\"use server\";\r\n\r\nimport \"server-only\";\r\nimport { revalidatePath } from \"next/cache\";\r\nimport { updateTeamSchema } from \"@/lib/validations/workspace\";\r\nimport { prisma } from \"@/lib/db\";\r\n\r\nexport type UpdateTeamResult = { ok: true } | { ok: false; error: string };\r\n\r\nexport async function updateTeam(raw: unknown): Promise<UpdateTeamResult> {\r\n  const parsed = updateTeamSchema.safeParse(raw);\r\n  if (!parsed.success) {\r\n    return {\r\n      ok: false,\r\n      error: parsed.error.issues[0]?.message ?? \"Entrée invalide\",\r\n    };\r\n  }\r\n\r\n  const { id, ...data } = parsed.data;\r\n\r\n  try {\r\n    await prisma.team.update({ where: { id }, data });\r\n    revalidatePath(\"/business/workspace\");\r\n    if (data.workspaceId) {\r\n      revalidatePath(`/business/workspace/${data.workspaceId}/teams`);\r\n    }\r\n    return { ok: true };\r\n  } catch (error) {\r\n    return {\r\n      ok: false,\r\n      error: error instanceof Error ? error.message : \"Mise à jour impossible\",\r\n    };\r\n  }\r\n}"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "dirs": [
+    "node_modules",
+    ".git",
+    ".next",
+    "dist",
+    "build",
+    ".turbo",
+    "data/app",
+    ".agents",
+    "prisma",
+    "data",
+    "components/ui"
+  ],
+  "files": [
+    ".env",
+    ".env.local",
+    ".env.production",
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    ".claude",
+    ".windsurf"
+  ]
+}

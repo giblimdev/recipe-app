@@ -1,0 +1,216 @@
+/*
+path :           lib/validations/recipe.ts
+tag :            ["validation", "zod", "recipe", "ingredient", "step"]
+projectId:       <UltimateBaseApp>
+type:            helper
+generic:         false
+
+role:            Schémas Zod pour Recipe, RecipeIngredient et RecipeStep.
+                 Chaque schéma produit des messages d'erreur en français,
+                 par champ, réutilisés tels quels côté formulaire (React Hook
+                 Form) ET côté Server Actions. La validation Zod est la
+                 garantie d'intégrité serveur : ne jamais faire confiance au
+                 client, même avec une validation UI identique.
+
+flow:            recipeCreateSchema.parse(input) → objet typé et validé.
+                 recipeUpdateSchema = recipeCreateSchema.partial() + id requis.
+                 ingredient/schema imbriqués → cohérence globale.
+                 Les enums Prisma sont consommés via Object.values() pour
+                 éviter les chaînes magiques.
+
+ecosystem:       Recipe = [
+                   "@/lib/utils/units.ts",
+                   "@/lib/validations/recipe.ts",
+                   "@/types/recipe/index.ts",
+                 ]
+relatedFiles:    ["@/lib/constants.ts",
+                  "@/lib/utils/units.ts",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe.ts",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-form.tsx"]
+imports:         ["zod",
+                  "@/lib/generated/prisma/client"]
+exports:         ["recipeIngredientSchema",
+                  "RecipeIngredientInput",
+                  "recipeStepSchema",
+                  "RecipeStepInput",
+                  "recipeCreateSchema",
+                  "RecipeCreateInput",
+                  "recipeUpdateSchema",
+                  "RecipeUpdateInput"]
+useBy:           ["@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe.ts",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-form.tsx"]
+
+userStories:     ["*en tant qu'utilisateur je veux des messages d'erreur clairs en français quand je saisis mal une recette"]
+status:          planned
+pathChecked:     ✘false
+metaDataChecked: ✘false
+scriptChecked:   ✘false
+*/
+
+import { z } from "zod";
+import {
+  Difficulty,
+  RecipeStatus,
+  Unit,
+} from "@/lib/generated/prisma/client";
+
+const unitValues = Object.values(Unit) as [Unit, ...Unit[]];
+const difficultyValues = Object.values(Difficulty) as [Difficulty, ...Difficulty[]];
+const recipeStatusValues = Object.values(RecipeStatus) as [RecipeStatus, ...RecipeStatus[]];
+
+const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+function requiredString(min: number, max: number, field: string) {
+  return z
+    .string({ required_error: `${field} est requis` })
+    .trim()
+    .min(min, `${field} doit contenir au moins ${min} caractère(s)`)
+    .max(max, `${field} ne peut pas dépasser ${max} caractères`);
+}
+
+function optionalString(max: number, field: string) {
+  return z
+    .string()
+    .trim()
+    .max(max, `${field} ne peut pas dépasser ${max} caractères`)
+    .transform((value) => (value === "" ? undefined : value))
+    .nullish();
+}
+
+function optionalPositiveNumber(max: number, field: string) {
+  return z
+    .number({ invalid_type_error: `${field} doit être un nombre` })
+    .positive(`${field} doit être strictement positif`)
+    .max(max, `${field} est trop élevé`)
+    .nullish();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// INGRÉDIENT DANS UNE RECETTE
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const recipeIngredientSchema = z.object({
+  name: requiredString(1, 120, "Le nom de l'ingrédient"),
+  description: optionalString(500, "La description"),
+  quantity: optionalPositiveNumber(1_000_000, "La quantité"),
+  unit: z
+    .enum(unitValues, {
+      errorMap: () => ({ message: "Unité invalide" }),
+    })
+    .nullish(),
+  displayOrder: z
+    .number({ invalid_type_error: "L'ordre doit être un nombre" })
+    .int("L'ordre doit être un entier")
+    .min(0, "L'ordre ne peut pas être négatif")
+    .default(0),
+  ingredientId: z
+    .string()
+    .cuid("Identifiant d'ingrédient invalide")
+    .nullish(),
+});
+
+export type RecipeIngredientInput = z.infer<typeof recipeIngredientSchema>;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ÉTAPE DE RECETTE
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const recipeStepSchema = z.object({
+  instruction: requiredString(1, 2000, "L'instruction"),
+  durationMin: z
+    .number({ invalid_type_error: "La durée doit être un nombre" })
+    .int("La durée doit être un entier")
+    .min(0, "La durée ne peut pas être négative")
+    .max(24 * 60, "La durée d'une étape ne peut pas dépasser 24 h")
+    .nullish(),
+  displayOrder: z
+    .number({ invalid_type_error: "L'ordre doit être un nombre" })
+    .int("L'ordre doit être un entier")
+    .min(0, "L'ordre ne peut pas être négatif")
+    .default(0),
+});
+
+export type RecipeStepInput = z.infer<typeof recipeStepSchema>;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RECETTE — création
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const recipeCreateSchema = z.object({
+  title: requiredString(1, 160, "Le titre"),
+  slug: z
+    .string()
+    .trim()
+    .min(1, "Le slug est requis")
+    .max(160, "Le slug ne peut pas dépasser 160 caractères")
+    .regex(
+      slugRegex,
+      "Le slug ne peut contenir que des minuscules, des chiffres et des tirets",
+    )
+    .optional(),
+  description: optionalString(2000, "La description"),
+  imageUrl: z
+    .string()
+    .url("L'URL de l'image est invalide")
+    .nullish(),
+  category: optionalString(80, "La catégorie"),
+  cuisine: optionalString(80, "La cuisine"),
+  difficulty: z
+    .enum(difficultyValues, {
+      errorMap: () => ({ message: "Difficulté invalide" }),
+    })
+    .default(Difficulty.MEDIUM),
+  language: optionalString(10, "La langue"),
+  servings: z
+    .number({ invalid_type_error: "Le nombre de portions doit être un nombre" })
+    .int("Le nombre de portions doit être un entier")
+    .positive("Le nombre de portions doit être supérieur à 0")
+    .max(1000, "Le nombre de portions est trop élevé")
+    .nullish(),
+  yieldQuantity: optionalPositiveNumber(1_000_000, "Le rendement"),
+  yieldUnit: z
+    .enum(unitValues, {
+      errorMap: () => ({ message: "Unité de rendement invalide" }),
+    })
+    .nullish(),
+  unitEstimatedCost: z
+    .number({ invalid_type_error: "Le coût doit être un nombre" })
+    .min(0, "Le coût ne peut pas être négatif")
+    .max(1_000_000, "Le coût est trop élevé")
+    .nullish(),
+  status: z
+    .enum(recipeStatusValues, {
+      errorMap: () => ({ message: "Statut invalide" }),
+    })
+    .default(RecipeStatus.DRAFT),
+  prepMinutes: z
+    .number({ invalid_type_error: "Le temps de préparation doit être un nombre" })
+    .int("Le temps de préparation doit être un entier")
+    .min(0, "Le temps de préparation ne peut pas être négatif")
+    .max(24 * 60, "Le temps de préparation ne peut pas dépasser 24 h")
+    .nullish(),
+  cookMinutes: z
+    .number({ invalid_type_error: "Le temps de cuisson doit être un nombre" })
+    .int("Le temps de cuisson doit être un entier")
+    .min(0, "Le temps de cuisson ne peut pas être négatif")
+    .max(24 * 60, "Le temps de cuisson ne peut pas dépasser 24 h")
+    .nullish(),
+  ingredients: z
+    .array(recipeIngredientSchema)
+    .max(200, "Une recette ne peut pas dépasser 200 ingrédients"),
+  steps: z
+    .array(recipeStepSchema)
+    .max(100, "Une recette ne peut pas dépasser 100 étapes"),
+});
+
+export type RecipeCreateInput = z.infer<typeof recipeCreateSchema>;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RECETTE — mise à jour (tous les champs optionnels + id requis)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const recipeUpdateSchema = recipeCreateSchema.partial().extend({
+  id: z.string().cuid("Identifiant de recette invalide"),
+});
+
+export type RecipeUpdateInput = z.infer<typeof recipeUpdateSchema>;

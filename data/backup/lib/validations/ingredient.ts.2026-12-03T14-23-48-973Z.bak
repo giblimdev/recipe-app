@@ -1,0 +1,87 @@
+/*
+path :           lib/validations/ingredient.ts
+tag :            ["ingredient", "validation", "zod", "recipe-ingredient"]
+projectId:       <UltimateBaseApp>
+type:            helper
+generic:         true
+
+role:            Schémas Zod pour RecipeIngredient (ligne d'ingrédient rattachée à
+                 une recette). Source de vérité des formes utilisées par les
+                 Server Actions, le formulaire IngredientForm et le serializer.
+                 Pas de modèle Ingredient autonome : l'ingrédient est toujours
+                 une ligne RecipeIngredient liée à un recipeId.
+
+flow:            import des enums (allergen, ingredientCategory) depuis
+                 validations/recipe → définition ingredientLineSchema →
+                 ingredientLineWithRecipeSchema (create/update) →
+                 export des types inférés.
+
+ecosystem:       Ingredient = [
+                   "@/app/(app)/business/reciepe/ingredients/[id]/edit/page.tsx",
+                   "@/app/(app)/business/reciepe/ingredients/actions.ts",
+                   "@/app/(app)/business/reciepe/ingredients/new/page.tsx",
+                   "@/app/(app)/business/reciepe/ingredients/page.tsx",
+                   "@/app/(app)/business/reciepe/ingredients/trash/page.tsx",
+                   "@/components/ingredient/DeleteIngredientButton.tsx",
+                   "@/components/ingredient/HardDeleteIngredientButton.tsx",
+                   "@/components/ingredient/IngredientCard.tsx",
+                   "@/components/ingredient/IngredientForm.tsx",
+                   "@/components/ingredient/IngredientImportExport.tsx",
+                   "@/components/ingredient/RestoreIngredientButton.tsx",
+                   "@/lib/ingredient/serialize-ingredients.ts",
+                   "@/lib/validations/ingredient.ts",
+                 ]
+relatedFiles:    ["@/lib/validations/recipe",
+                  "@/lib/db",
+                  "@/components/ingredient/IngredientForm.tsx"]
+imports:         ["zod",
+                  "@/lib/validations/recipe"]
+exports:         ["ingredientLineSchema",
+                  "createIngredientSchema",
+                  "updateIngredientSchema",
+                  "importIngredientsSchema",
+                  "IngredientLineInput",
+                  "CreateIngredientInput",
+                  "UpdateIngredientInput",
+                  "ImportIngredientsInput"]
+useBy:           ["@/app/(app)/business/reciepe/ingredients/actions.ts",
+                  "@/components/ingredient/IngredientForm.tsx",
+                  "@/lib/ingredient/serialize-ingredients.ts"]
+
+userStories:     ["*en tant que développeur je veux valider les lignes d'ingrédients d'une recette"]
+status:          wip
+pathChecked:     ✘false
+metaDataChecked: ✘false
+scriptChecked:   ✘false
+*/
+import { z } from "zod";
+import { allergenEnum, ingredientCategoryEnum } from "@/lib/validations/recipe";
+
+export const ingredientLineSchema = z.object({
+  ingredientCategory: ingredientCategoryEnum,
+  name: z.string().trim().min(1, "Nom requis").max(120),
+  description: z.string().trim().max(500).optional().nullable(),
+  quantity: z.number().nonnegative().optional().nullable(),
+  unit: z.string().trim().max(30).optional().nullable(),
+  position: z.number().int().nonnegative().default(0),
+  allergen: z.array(allergenEnum).default([]),
+});
+
+export const createIngredientSchema = ingredientLineSchema.extend({
+  recipeId: z.string().cuid(),
+});
+
+export const updateIngredientSchema = ingredientLineSchema.extend({
+  id: z.string().cuid(),
+  recipeId: z.string().cuid(),
+});
+
+export const importIngredientsSchema = z.object({
+  recipeId: z.string().cuid(),
+  ingredients: z.array(ingredientLineSchema),
+});
+
+export type IngredientLineInput = z.infer<typeof ingredientLineSchema>;
+export type CreateIngredientInput = z.infer<typeof createIngredientSchema>;
+export type UpdateIngredientInput = z.infer<typeof updateIngredientSchema>;
+export type ImportIngredientsInput = z.infer<typeof importIngredientsSchema>;

@@ -1,0 +1,453 @@
+/*
+path :           app/(app)/scrum/projects/[projectId]/project-detail-content.tsx
+tag :            ["scrum", "projects", "detail", "hub", "server",
+                  "crud", "dnd", "colors", "fusion"]
+projectId:       <UltimateBaseApp>
+type:            component
+generic:         false
+
+role:            Contenu de la page hub d'un projet Scrum. Server
+                 Component async : await params, charge l'arbre via
+                 loadScrumTree, affiche le résumé du projet
+                 (ProjectSummaryCard) ET les liens vers les 8 boards
+                 (6 boards CRUD + DnD + JSON) FUSIONNÉS dans un wrapper
+                 commun coloré, ainsi que les boutons Éditer / Supprimer.
+                 Chaque carte de board porte une couleur d'accent
+                 (Features=blue, Personas=violet, Epics=amber,
+                 User Stories=emerald, Tasks=cyan, Sprints=rose, DnD=orange,
+                 JSON=zinc). Si l'arbre est absent, affiche un état vide
+                 avec retour à la liste. Mobile first, responsive,
+                 accessible.
+
+flow:            ProjectDetailContent({ params }) → await params → await
+                 loadScrumTree(projectId) → si null : NotFoundState →
+                 sinon : header (nom + clé + méthodologie + visibilité +
+                 Éditer + Supprimer) + wrapper commun coloré qui contient
+                 ProjectSummaryCard + grille des 8 boards colorés.
+
+ecosystem:       Scrum = [
+                   "@/app/(app)/scrum/actions/dnd.ts",
+                   "@/app/(app)/scrum/actions/epic.ts",
+                   "@/app/(app)/scrum/actions/feature.ts",
+                   "@/app/(app)/scrum/actions/persona.ts",
+                   "@/app/(app)/scrum/actions/project.ts",
+                   "@/app/(app)/scrum/actions/sprint.ts",
+                   "@/app/(app)/scrum/actions/task.ts",
+                   "@/app/(app)/scrum/actions/us.ts",
+                   "@/app/(app)/scrum/page.tsx",
+                   "@/app/(app)/scrum/projects/[projectId]/dnd/page.tsx",
+                   "@/app/(app)/scrum/projects/[projectId]/edit/page.tsx",
+                   "@/app/(app)/scrum/projects/[projectId]/epics/page.tsx",
+                   "@/app/(app)/scrum/projects/[projectId]/features/page.tsx",
+                   "@/app/(app)/scrum/projects/[projectId]/page.tsx",
+                   "@/app/(app)/scrum/projects/[projectId]/personas/page.tsx",
+                   "@/app/(app)/scrum/projects/[projectId]/project-detail-content.tsx",
+                   "@/app/(app)/scrum/projects/[projectId]/sprints/page.tsx",
+                   "@/app/(app)/scrum/projects/[projectId]/tasks/page.tsx",
+                   "@/app/(app)/scrum/projects/[projectId]/us/page.tsx",
+                   "@/app/(app)/scrum/projects/new/page.tsx",
+                   "@/app/(app)/scrum/projects/page.tsx",
+                   "@/components/scrum/DeleteProjectButton.tsx",
+                   "@/components/scrum/DndBoard.tsx",
+                   "@/components/scrum/EpicBoard.tsx",
+                   "@/components/scrum/FeatureBoard.tsx",
+                   "@/components/scrum/JsonEditor.tsx",
+                   "@/components/scrum/PersonaBoard.tsx",
+                   "@/components/scrum/ProjectDndBoards.tsx",
+                   "@/components/scrum/ProjectForm.tsx",
+                   "@/components/scrum/ProjectSummaryCard.tsx",
+                   "@/components/scrum/SprintBoard.tsx",
+                   "@/components/scrum/TaskBoard.tsx",
+                   "@/components/scrum/UserStoryBoard.tsx",
+                   "@/lib/scrum/access.ts",
+                   "@/lib/scrum/defaults.ts",
+                   "@/lib/scrum/json-io.ts",
+                   "@/lib/scrum/mutations.ts",
+                   "@/lib/scrum/queries.ts",
+                   "@/lib/scrum/schema.ts",
+                   "@/lib/scrum/types.ts",
+                 ]
+relatedFiles:    ["@/lib/scrum/queries.ts",
+                  "@/components/scrum/ProjectSummaryCard.tsx",
+                  "@/components/scrum/DeleteProjectButton.tsx",
+                  "@/app/(app)/scrum/projects/[projectId]/page.tsx",
+                  "@/app/(app)/scrum/projects/[projectId]/dnd/page.tsx",
+                  "@/app/(app)/scrum/projects/[projectId]/edit/page.tsx"]
+imports:         ["next/link", "lucide-react", "@/lib/scrum/queries",
+                  "@/lib/utils",
+                  "@/components/scrum/ProjectSummaryCard",
+                  "@/components/scrum/DeleteProjectButton",
+                  "@/components/ui/badge", "@/components/ui/button",
+                  "@/components/ui/card"]
+exports:         ["ProjectDetailContent"]
+useBy:           ["@/app/(app)/scrum/projects/[projectId]/page.tsx"]
+
+userStories:     ["*en tant qu'utilisateur je veux voir le résumé d'un projet et accéder à ses boards",
+                  "*en tant qu'utilisateur je veux éditer ou supprimer un projet",
+                  "*en tant qu'utilisateur je veux accéder au glisser-déposer depuis le projet",
+                  "*en tant qu'utilisateur je veux une page hub colorée et unifiée"]
+status:          wip
+pathChecked:     ✔true
+metaDataChecked: ✔true
+scriptChecked:   ✘false
+*/
+import Link from "next/link";
+import {
+  ArrowLeft,
+  CalendarRange,
+  ClipboardList,
+  FileJson,
+  Kanban,
+  Layers,
+  ListTodo,
+  Pencil,
+  Target,
+  UserRound,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { loadScrumTree } from "@/lib/scrum/queries";
+import { ProjectSummaryCard } from "@/components/scrum/ProjectSummaryCard";
+import { DeleteProjectButton } from "@/components/scrum/DeleteProjectButton";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { cn } from "@/lib/utils";
+
+type BoardLink = {
+  id: string;
+  label: string;
+  description: string;
+  href: string;
+  icon: LucideIcon;
+  accent: {
+    bg: string;
+    text: string;
+    ring: string;
+    hover: string;
+    bar: string;
+  };
+};
+
+const BOARD_ACCENTS = {
+  features: {
+    bg: "bg-blue-500/10",
+    text: "text-blue-600 dark:text-blue-400",
+    ring: "border-blue-500/20",
+    hover: "hover:border-blue-500/40 hover:bg-blue-500/[0.04]",
+    bar: "bg-blue-500",
+  },
+  personas: {
+    bg: "bg-violet-500/10",
+    text: "text-violet-600 dark:text-violet-400",
+    ring: "border-violet-500/20",
+    hover: "hover:border-violet-500/40 hover:bg-violet-500/[0.04]",
+    bar: "bg-violet-500",
+  },
+  epics: {
+    bg: "bg-amber-500/10",
+    text: "text-amber-600 dark:text-amber-400",
+    ring: "border-amber-500/20",
+    hover: "hover:border-amber-500/40 hover:bg-amber-500/[0.04]",
+    bar: "bg-amber-500",
+  },
+  us: {
+    bg: "bg-emerald-500/10",
+    text: "text-emerald-600 dark:text-emerald-400",
+    ring: "border-emerald-500/20",
+    hover: "hover:border-emerald-500/40 hover:bg-emerald-500/[0.04]",
+    bar: "bg-emerald-500",
+  },
+  tasks: {
+    bg: "bg-cyan-500/10",
+    text: "text-cyan-600 dark:text-cyan-400",
+    ring: "border-cyan-500/20",
+    hover: "hover:border-cyan-500/40 hover:bg-cyan-500/[0.04]",
+    bar: "bg-cyan-500",
+  },
+  sprints: {
+    bg: "bg-rose-500/10",
+    text: "text-rose-600 dark:text-rose-400",
+    ring: "border-rose-500/20",
+    hover: "hover:border-rose-500/40 hover:bg-rose-500/[0.04]",
+    bar: "bg-rose-500",
+  },
+  dnd: {
+    bg: "bg-orange-500/10",
+    text: "text-orange-600 dark:text-orange-400",
+    ring: "border-orange-500/20",
+    hover: "hover:border-orange-500/40 hover:bg-orange-500/[0.04]",
+    bar: "bg-orange-500",
+  },
+  json: {
+    bg: "bg-zinc-500/10",
+    text: "text-zinc-600 dark:text-zinc-400",
+    ring: "border-zinc-500/20",
+    hover: "hover:border-zinc-500/40 hover:bg-zinc-500/[0.04]",
+    bar: "bg-zinc-500",
+  },
+} as const;
+
+function boardsFor(projectId: string): BoardLink[] {
+  return [
+    {
+      id: "features",
+      label: "Features",
+      description: "Découper le périmètre fonctionnel.",
+      href: `/scrum/projects/${projectId}/features`,
+      icon: Layers,
+      accent: BOARD_ACCENTS.features,
+    },
+    {
+      id: "personas",
+      label: "Personas",
+      description: "Décrire les utilisateurs cibles.",
+      href: `/scrum/projects/${projectId}/personas`,
+      icon: UserRound,
+      accent: BOARD_ACCENTS.personas,
+    },
+    {
+      id: "epics",
+      label: "Epics",
+      description: "Regrouper les US en epics.",
+      href: `/scrum/projects/${projectId}/epics`,
+      icon: Target,
+      accent: BOARD_ACCENTS.epics,
+    },
+    {
+      id: "us",
+      label: "User Stories",
+      description: "Rédiger et estimer les US.",
+      href: `/scrum/projects/${projectId}/us`,
+      icon: ListTodo,
+      accent: BOARD_ACCENTS.us,
+    },
+    {
+      id: "tasks",
+      label: "Tasks",
+      description: "Décomposer les US en tâches.",
+      href: `/scrum/projects/${projectId}/tasks`,
+      icon: ClipboardList,
+      accent: BOARD_ACCENTS.tasks,
+    },
+    {
+      id: "sprints",
+      label: "Sprints",
+      description: "Planifier les itérations.",
+      href: `/scrum/projects/${projectId}/sprints`,
+      icon: CalendarRange,
+      accent: BOARD_ACCENTS.sprints,
+    },
+    {
+      id: "dnd",
+      label: "Glisser-déposer",
+      description: "Rattacher tâches, US, epics et sprints.",
+      href: `/scrum/projects/${projectId}/dnd`,
+      icon: Kanban,
+      accent: BOARD_ACCENTS.dnd,
+    },
+    {
+      id: "json",
+      label: "Import / export JSON",
+      description: "Exporter le projet, éditer ou importer des items en JSON.",
+      href: `/scrum/projects/${projectId}/json`,
+      icon: FileJson,
+      accent: BOARD_ACCENTS.json,
+    },
+  ];
+}
+
+export async function ProjectDetailContent({
+  params,
+}: {
+  params: Promise<{ projectId: string }>;
+}) {
+  const { projectId } = await params;
+  const tree = await loadScrumTree(projectId);
+
+  if (!tree) {
+    return (
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-12 sm:px-6">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Projet introuvable
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Ce projet n&apos;existe pas ou a été supprimé.
+        </p>
+        <Button
+          nativeButton={false}
+          variant="outline"
+          className="w-fit"
+          render={<Link href="/scrum/projects" />}
+        >
+          <ArrowLeft className="size-4" aria-hidden />
+          Retour aux projets
+        </Button>
+      </div>
+    );
+  }
+
+  const project = tree.project;
+  const boards = boardsFor(projectId);
+
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
+      {/* ── En-tête de page ── */}
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-2">
+          <Button
+            nativeButton={false}
+            variant="ghost"
+            size="sm"
+            className="w-fit"
+            render={<Link href="/scrum/projects" />}
+          >
+            <ArrowLeft className="size-4" aria-hidden />
+            Projets
+          </Button>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            {project.name}
+          </h1>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <Badge
+              variant="outline"
+              className="border-blue-500/30 bg-blue-500/10 font-mono uppercase text-blue-700 dark:text-blue-300"
+            >
+              {project.key}
+            </Badge>
+            <span className="inline-flex items-center gap-1 rounded-md bg-blue-500/10 px-1.5 py-0.5 text-blue-700 dark:text-blue-300">
+              {project.methodology}
+            </span>
+            <span>·</span>
+            <span className="inline-flex items-center gap-1 rounded-md bg-violet-500/10 px-1.5 py-0.5 text-violet-700 dark:text-violet-300">
+              {project.visibility}
+            </span>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            nativeButton={false}
+            variant="outline"
+            render={<Link href={`/scrum/projects/${projectId}/edit`} />}
+          >
+            <Pencil className="size-4" aria-hidden />
+            Éditer
+          </Button>
+          <DeleteProjectButton scrumId={projectId} projectName={project.name} />
+        </div>
+      </header>
+
+      {/* ── Wrapper commun (Option B) : résumé + boards dans une même zone ── */}
+      <Card className="overflow-hidden border-border/60 shadow-sm">
+        <div className="flex flex-col gap-6 p-4 sm:p-6">
+          {/* Résumé coloré */}
+          <ProjectSummaryCard
+            project={{
+              id: project.id,
+              name: project.name,
+              key: project.key,
+              description: project.description,
+              status: project.status,
+              methodology: project.methodology,
+              visibility: project.visibility,
+              progressPercent: project.progressPercent,
+              counts: {
+                features: tree.features.length,
+                personas: tree.personas.length,
+                epics: tree.epics.length,
+                userStories: tree.userStories.length,
+                tasks: tree.tasks.length,
+                sprints: tree.sprints.length,
+              },
+              startDate: project.startDate,
+              targetDate: project.targetDate,
+              updatedAt: project.updatedAt,
+            }}
+            className="border-border/60 bg-card/60"
+          />
+
+          {/* Séparateur visuel entre résumé et boards */}
+          <div className="h-px w-full bg-border/60" aria-hidden />
+
+          {/* Boards fusionnés dans le même wrapper */}
+          <section
+            aria-labelledby="boards-title"
+            className="flex flex-col gap-3"
+          >
+            <div className="flex items-center gap-2">
+              <span
+                className="h-5 w-1 rounded-full bg-gradient-to-b from-blue-500 via-violet-500 to-emerald-500"
+                aria-hidden
+              />
+              <h2
+                id="boards-title"
+                className="text-lg font-semibold tracking-tight"
+              >
+                Boards du projet
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {boards.map((board) => {
+                const Icon = board.icon;
+                return (
+                  <Card
+                    key={board.id}
+                    className={cn(
+                      "group relative h-full overflow-hidden border bg-card transition-colors",
+                      board.accent.ring,
+                      board.accent.hover,
+                    )}
+                  >
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "absolute inset-x-0 top-0 h-0.5",
+                        board.accent.bar,
+                      )}
+                    />
+                    <CardHeader className="gap-1">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={cn(
+                            "flex size-7 items-center justify-center rounded-md",
+                            board.accent.bg,
+                            board.accent.text,
+                          )}
+                        >
+                          <Icon className="size-4" aria-hidden />
+                        </span>
+                        <CardTitle className="text-sm">
+                          {board.label}
+                        </CardTitle>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="flex flex-col gap-3">
+                      <CardDescription className="text-xs">
+                        {board.description}
+                      </CardDescription>
+                      <Button
+                        nativeButton={false}
+                        size="sm"
+                        variant="outline"
+                        className={cn("w-fit", board.accent.text)}
+                        render={<Link href={board.href} />}
+                      >
+                        Ouvrir
+                      </Button>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      </Card>
+    </div>
+  );
+}

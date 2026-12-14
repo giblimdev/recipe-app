@@ -1,0 +1,265 @@
+/*
+path :           app/(app)/business/workspace/[wslug]/teams/[tslug]/page.tsx
+tag :            ["team", "page", "detail", "crud", "workspace", "menu", "category"]
+projectId:       <UltimateBaseApp>
+type :           page
+generic:         false
+
+role:            Page détail d'une Team (restaurant). Affiche les infos +
+                 compteurs « X menus · Y sections · Z plats », puis un
+                 browser à deux colonnes : catégories à gauche, grille de
+                 plats à droite (MenuCategoryBrowser, client, useState).
+flow:            TeamDetailPage → <Suspense> → TeamDetailContent
+                 (await params { wslug, tslug } → connection() →
+                 workspace.findUnique by slug → team.findFirst by
+                 { workspaceId, slug } → menu.findMany with sections +
+                 menuItem.findMany → notFound() → MenuCategoryBrowser).
+ecosystem:       Menu = [ ...voir lib/validations/menu.ts... ]
+relatedFiles:    ["@/lib/db", "@/components/ui/card", "@/components/ui/badge",
+                  "@/components/ui/button",
+                  "@/components/menu/MenuCategoryBrowser"]
+imports:         ["react", "next/server", "next/link", "next/navigation",
+                  "@/lib/db", "@/components/ui/card", "@/components/ui/badge",
+                  "@/components/ui/button",
+                  "@/components/menu/MenuCategoryBrowser"]
+exports:         ["default TeamDetailPage"]
+useBy:           []
+
+userStories:     ["*en tant que je veux consulter une équipe",
+                  "*en tant que je veux parcourir la carte par catégorie"]
+status:          wip
+pathChecked:     ✔true
+metaDataChecked: ✔true
+scriptChecked:   ✔true
+*/
+import { Suspense } from "react";
+import { connection } from "next/server";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/db";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import {
+  MenuCategoryBrowser,
+  type BrowserSection,
+  type BrowserItem,
+} from "@/components/menu/MenuCategoryBrowser";
+
+type PageProps = {
+  params: Promise<{ wslug: string; tslug: string }>;
+};
+
+const UNCATEGORIZED_KEY = "__uncategorized__";
+
+function normalize(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+}
+
+async function TeamDetailContent({ params }: PageProps) {
+  const { wslug, tslug } = await params;
+  await connection();
+
+  const workspace = await prisma.workspace.findUnique({
+    where: { slug: wslug },
+    select: { id: true, slug: true },
+  });
+  if (!workspace) notFound();
+
+  const team = await prisma.team.findFirst({
+    where: { workspaceId: workspace.id, slug: tslug },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      description: true,
+      status: true,
+      displayOrder: true,
+      _count: { select: { members: true } },
+    },
+  });
+  if (!team) notFound();
+
+  // Menus + sections
+  const menus = await prisma.menu.findMany({
+    where: { teamId: team.id, status: { not: "ARCHIVED" } },
+    orderBy: [{ displayOrder: "asc" }, { name: "asc" }],
+    include: {
+      sections: {
+        where: { status: { not: "ARCHIVED" } },
+        orderBy: [{ displayOrder: "asc" }, { name: "asc" }],
+      },
+    },
+  });
+
+  // Items (tous, y compris ruptures)
+  const items = await prisma.menuItem.findMany({
+    where: { teamId: team.id },
+    orderBy: [{ displayOrder: "asc" }, { name: "asc" }],
+    select: {
+      id: true,
+      Section: true,
+      name: true,
+      description: true,
+      imageUrl: true,
+      isVegetarian: true,
+      isVegan: true,
+      isSpicy: true,
+      isGlutenFree: true,
+      isAvailable: true,
+    },
+  });
+
+  // Sections aplaties (tous menus confondus, dédupliquées par nom)
+  const sectionsByName = new Map<string, BrowserSection>();
+  for (const menu of menus) {
+    for (const s of menu.sections) {
+      if (!sectionsByName.has(s.name)) {
+        sectionsByName.set(s.name, {
+          id: s.id,
+          name: s.name,
+          description: s.description,
+        });
+      }
+    }
+  }
+  const browserSections = Array.from(sectionsByName.values());
+
+  // Distribution des items par section (normalisée)
+  const sectionByNormalized = new Map<string, string>();
+  for (const s of browserSections) {
+    sectionByNormalized.set(normalize(s.name), s.name);
+  }
+
+  const itemsBySection: Record<string, BrowserItem[]> = {};
+  for (const s of browserSections) itemsBySection[s.name] = [];
+  itemsBySection[UNCATEGORIZED_KEY] = [];
+
+  for (const item of items) {
+    const norm = normalize(item.Section ?? "");
+    const target =
+      norm === ""
+        ? UNCATEGORIZED_KEY
+        : sectionByNormalized.get(norm) ?? UNCATEGORIZED_KEY;
+    itemsBySection[target].push({
+      id: item.id,
+      name: item.name,
+      description: item.description,
+      imageUrl: item.imageUrl,
+      isVegetarian: item.isVegetarian,
+      isVegan: item.isVegan,
+      isSpicy: item.isSpicy,
+      isGlutenFree: item.isGlutenFree,
+      isAvailable: item.isAvailable,
+    });
+  }
+
+  const menuCount = menus.length;
+  const sectionCount = browserSections.length;
+  const itemCount = items.length;
+
+  const base = `/business/workspace/${workspace.slug}/teams/${team.slug}`;
+
+  return (
+    <>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            {team.name}
+          </h1>
+          <p className="mt-1 font-mono text-xs text-muted-foreground">
+            /{workspace.slug}/{team.slug}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href={`${base}/menu`}
+            className={buttonVariants({ size: "sm" })}
+          >
+            Gérer la carte →
+          </Link>
+          <Link
+            href={`${base}/edit`}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            Éditer
+          </Link>
+          <Link
+            href={`/business/workspace/${workspace.slug}/teams`}
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
+          >
+            Retour
+          </Link>
+        </div>
+      </header>
+
+      <div className="flex flex-wrap gap-1.5">
+        <Badge variant="secondary">{team.status}</Badge>
+        <Badge variant="outline">{team._count.members} membres</Badge>
+        <Badge variant="outline">{menuCount} menus</Badge>
+        <Badge variant="outline">{sectionCount} sections</Badge>
+        <Badge variant="outline">{itemCount} plats</Badge>
+        <Badge variant="outline">ordre {team.displayOrder}</Badge>
+      </div>
+
+      {team.description ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Description</CardTitle>
+          </CardHeader>
+          <CardContent className="text-sm text-muted-foreground">
+            {team.description}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {itemCount === 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Aucun plat</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col items-start gap-3 text-sm text-muted-foreground">
+            <p>
+              {menuCount === 0
+                ? "Aucune carte pour ce restaurant. Créez une carte pour commencer."
+                : "Cette carte ne contient encore aucun plat."}
+            </p>
+            <Link
+              href={`${base}/menu`}
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              {menuCount === 0 ? "+ Créer une carte" : "Gérer la carte →"}
+            </Link>
+          </CardContent>
+        </Card>
+      ) : (
+        <MenuCategoryBrowser
+          sections={browserSections}
+          itemsBySection={itemsBySection}
+          uncategorizedKey={UNCATEGORIZED_KEY}
+          uncategorizedLabel="Sans catégorie"
+        />
+      )}
+    </>
+  );
+}
+
+export default function TeamDetailPage({ params }: PageProps) {
+  return (
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
+      <Suspense
+        fallback={
+          <div className="text-sm text-muted-foreground">
+            Chargement de l&apos;équipe…
+          </div>
+        }
+      >
+        <TeamDetailContent params={params} />
+      </Suspense>
+    </main>
+  );
+}

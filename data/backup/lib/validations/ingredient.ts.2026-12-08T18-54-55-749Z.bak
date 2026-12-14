@@ -1,0 +1,117 @@
+/*
+path :           lib/validations/ingredient.ts
+tag :            ["validation", "zod", "ingredient", "category", "allergen", "client-safe"]
+projectId:       <UltimateBaseApp>
+type:            helper
+generic:         false
+ 
+role:            Schémas Zod pour Ingredient, IngredientCategory et Allergen.
+                 Messages d'erreur FR par champ. CLIENT-SAFE : utilise UNITS
+                 de lib/constants.ts au lieu d'importer l'enum Prisma runtime.
+                 Couvre les champs métier (unité par défaut, prix) et les
+                 relations (allergènes, catégories) validées en CUID.
+                 Compatible Zod 4 (option `error` à la place de `errorMap`,
+                 `invalid_type_error` et `required_error`).
+ 
+flow:            ingredientSchema.parse(input) → ingrédient validé prêt à
+                 persister ; ingredientCategorySchema / allergenSchema
+                 valident les référentiels administrables.
+ 
+ecosystem:       Ingredient = [
+                   "@/lib/constants.ts",
+                   "@/lib/validations/ingredient.ts",
+                 ]
+relatedFiles:    ["@/lib/constants.ts",
+                  "@/lib/generated/prisma/client"]
+imports:         ["zod",
+                  "@/lib/generated/prisma/client",
+                  "@/lib/constants"]
+exports:         ["ingredientSchema",
+                  "IngredientInput",
+                  "ingredientCategorySchema",
+                  "IngredientCategoryInput",
+                  "allergenSchema",
+                  "AllergenInput"]
+useBy:           ["@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/ingredient.repo.ts",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/allergen.ts",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/IngredientCategory.ts",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/ingredient-form.tsx"]
+ 
+userStories:     ["*en tant qu'utilisateur je veux des messages d'erreur clairs quand je crée un ingrédient, une catégorie ou un allergène"]
+status:          planned
+pathChecked:     ✘false
+metaDataChecked: ✘false
+scriptChecked:   ✘false
+*/
+
+import { z } from "zod";
+import type { Unit } from "@/lib/generated/prisma/client";
+import { UNITS } from "@/lib/constants";
+
+function requiredString(min: number, max: number, field: string) {
+  return z
+    .string({
+      error: (issue) =>
+        issue.input === undefined
+          ? `${field} est requis`
+          : `${field} doit être du texte`,
+    })
+    .trim()
+    .min(min, `${field} doit contenir au moins ${min} caractère(s)`)
+    .max(max, `${field} ne peut pas dépasser ${max} caractères`);
+}
+
+function optionalString(max: number, field: string) {
+  return z
+    .string()
+    .trim()
+    .max(max, `${field} ne peut pas dépasser ${max} caractères`)
+    .transform((value) => (value === "" ? undefined : value))
+    .nullish();
+}
+
+const displayOrderSchema = z
+  .number({ error: "L'ordre doit être un nombre" })
+  .int("L'ordre doit être un entier")
+  .min(0, "L'ordre ne peut pas être négatif")
+  .default(0);
+
+export const ingredientSchema = z.object({
+  name: requiredString(1, 120, "Le nom"),
+  description: optionalString(1000, "La description"),
+  imageUrl: z.url("L'URL de l'image est invalide").nullish(),
+  defaultUnit: z.enum(UNITS, { error: "Unité par défaut invalide" }).nullish(),
+  unitPrice: z
+    .number({ error: "Le prix unitaire doit être un nombre" })
+    .min(0, "Le prix unitaire ne peut pas être négatif")
+    .max(1_000_000, "Le prix unitaire est trop élevé"),
+  displayOrder: displayOrderSchema,
+  allergenIds: z
+    .array(z.cuid("Identifiant d'allergène invalide"))
+    .max(14, "Un ingrédient ne peut pas avoir plus de 14 allergènes")
+    .default([]),
+  categoryIds: z
+    .array(z.cuid("Identifiant de catégorie invalide"))
+    .max(15, "Un ingrédient ne peut pas avoir plus de 15 catégories")
+    .default([]),
+});
+
+export type IngredientInput = z.infer<typeof ingredientSchema>;
+
+export const ingredientCategorySchema = z.object({
+  name: requiredString(1, 80, "Le nom de la catégorie"),
+  description: optionalString(500, "La description"),
+  displayOrder: displayOrderSchema,
+});
+
+export type IngredientCategoryInput = z.infer<typeof ingredientCategorySchema>;
+
+export const allergenSchema = z.object({
+  name: requiredString(1, 120, "Le nom de l'allergène"),
+  description: optionalString(500, "La description"),
+  displayOrder: displayOrderSchema,
+});
+
+export type AllergenInput = z.infer<typeof allergenSchema>;
+
+export type { Unit };

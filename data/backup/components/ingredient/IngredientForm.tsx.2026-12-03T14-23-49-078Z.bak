@@ -1,0 +1,226 @@
+/*
+path :           components/ingredient/IngredientForm.tsx
+tag :            ["ingredient", "component", "form", "crud"]
+projectId:       <UltimateBaseApp>
+type:            component
+generic:         false
+
+role:            Formulaire d'une ligne RecipeIngredient (create/edit). Reçoit
+                 toujours recipeId (obligatoire). Pas de tableau de lignes :
+                 chaque ingrédient est édité individuellement. Submit appelle
+                 createIngredient ou updateIngredient puis redirige vers la
+                 liste filtrée par recipeId.
+
+flow:            IngredientForm → useForm(ingredientLineSchema) → champs plats
+                 → onSubmit → action → toast → router.push(ingredients?recipeId=)
+
+ecosystem:       Ingredient = [
+                   "@/app/(app)/business/reciepe/ingredients/[id]/edit/page.tsx",
+                   "@/app/(app)/business/reciepe/ingredients/actions.ts",
+                   "@/app/(app)/business/reciepe/ingredients/new/page.tsx",
+                   "@/app/(app)/business/reciepe/ingredients/page.tsx",
+                   "@/app/(app)/business/reciepe/ingredients/trash/page.tsx",
+                   "@/components/ingredient/DeleteIngredientButton.tsx",
+                   "@/components/ingredient/HardDeleteIngredientButton.tsx",
+                   "@/components/ingredient/IngredientCard.tsx",
+                   "@/components/ingredient/IngredientForm.tsx",
+                   "@/components/ingredient/IngredientImportExport.tsx",
+                   "@/components/ingredient/RestoreIngredientButton.tsx",
+                   "@/lib/ingredient/serialize-ingredients.ts",
+                   "@/lib/validations/ingredient.ts",
+                 ]
+relatedFiles:    ["@/app/(app)/business/reciepe/ingredients/actions",
+                  "@/lib/validations/ingredient",
+                  "@/components/ui/button",
+                  "@/components/ui/card"]
+imports:         ["react",
+                  "react-hook-form",
+                  "@hookform/resolvers/zod",
+                  "next/navigation",
+                  "sonner",
+                  "@/app/(app)/business/reciepe/ingredients/actions",
+                  "@/lib/validations/ingredient",
+                  "@/lib/validations/recipe",
+                  "@/components/ui/button",
+                  "@/components/ui/card"]
+exports:         ["IngredientForm", "IngredientFormProps"]
+useBy:           ["@/app/(app)/business/reciepe/ingredients/new/page.tsx",
+                  "@/app/(app)/business/reciepe/ingredients/[id]/edit/page.tsx"]
+
+userStories:     ["*en tant qu'utilisateur je veux créer/éditer un ingrédient d'une recette"]
+status:          wip
+pathChecked:     ✘false
+metaDataChecked: ✘false
+scriptChecked:   ✘false
+*/
+"use client";
+
+import * as React from "react";
+import { useForm, type SubmitHandler } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import {
+  createIngredient,
+  updateIngredient,
+} from "@/app/(app)/business/reciepe/ingredients/actions";
+import {
+  ingredientLineSchema,
+  type IngredientLineInput,
+} from "@/lib/validations/ingredient";
+import {
+  allergenEnum,
+  ingredientCategoryEnum,
+} from "@/lib/validations/recipe";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+export type IngredientFormProps = {
+  mode: "create" | "edit";
+  recipeId: string;
+  initial?: { id: string; line: IngredientLineInput };
+};
+
+const defaultValues: IngredientLineInput = {
+  ingredientCategory: "OTHER",
+  name: "",
+  description: null,
+  quantity: null,
+  unit: null,
+  position: 0,
+  allergen: [],
+};
+
+export function IngredientForm({ mode, recipeId, initial }: IngredientFormProps) {
+  const router = useRouter();
+  const [pending, setPending] = React.useState(false);
+
+  const form = useForm<IngredientLineInput>({
+    resolver: zodResolver(ingredientLineSchema),
+    defaultValues: initial?.line ?? defaultValues,
+  });
+
+  const { register, handleSubmit, formState } = form;
+  const { errors } = formState;
+
+  const onSubmit: SubmitHandler<IngredientLineInput> = async (values) => {
+    setPending(true);
+    try {
+      if (mode === "create") {
+        await createIngredient({ ...values, recipeId });
+        toast.success("Ingrédient créé");
+      } else if (initial) {
+        await updateIngredient({ id: initial.id, recipeId, ...values });
+        toast.success("Ingrédient mis à jour");
+      }
+      router.push(`/business/reciepe/ingredients?recipeId=${recipeId}`);
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erreur inconnue");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Ingrédient</CardTitle>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <label className="flex flex-col gap-1 text-sm md:col-span-2">
+            <span>Nom</span>
+            <input
+              {...register("name")}
+              className="rounded-md border border-border bg-background px-3 py-2"
+            />
+            {errors.name ? (
+              <span className="text-xs text-rose-500">{errors.name.message}</span>
+            ) : null}
+          </label>
+
+          <label className="flex flex-col gap-1 text-sm">
+            <span>Catégorie</span>
+            <select
+              {...register("ingredientCategory")}
+              className="rounded-md border border-border bg-background px-3 py-2"
+            >
+              {ingredientCategoryEnum.options.map((v) => (
+                <option key={v} value={v}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex flex-col gap-1 text-sm">
+            <span>Position</span>
+            <input
+              type="number"
+              {...register("position", { valueAsNumber: true })}
+              className="rounded-md border border-border bg-background px-3 py-2"
+            />
+          </label>
+
+          <label className="flex flex-col gap-1 text-sm">
+            <span>Quantité</span>
+            <input
+              type="number"
+              step="any"
+              {...register("quantity", { valueAsNumber: true })}
+              className="rounded-md border border-border bg-background px-3 py-2"
+            />
+          </label>
+
+          <label className="flex flex-col gap-1 text-sm">
+            <span>Unité</span>
+            <input
+              {...register("unit")}
+              placeholder="g, ml, c. à s.…"
+              className="rounded-md border border-border bg-background px-3 py-2"
+            />
+          </label>
+
+          <label className="flex flex-col gap-1 text-sm md:col-span-2">
+            <span>Description</span>
+            <textarea
+              {...register("description")}
+              rows={2}
+              className="rounded-md border border-border bg-background px-3 py-2"
+            />
+          </label>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Allergènes</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          {allergenEnum.options.map((a) => (
+            <label key={a} className="flex items-center gap-1 text-xs">
+              <input type="checkbox" value={a} {...register("allergen")} />
+              {a}
+            </label>
+          ))}
+        </CardContent>
+      </Card>
+
+      <div className="flex justify-end gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() =>
+            router.push(`/business/reciepe/ingredients?recipeId=${recipeId}`)
+          }
+        >
+          Annuler
+        </Button>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Enregistrement…" : mode === "create" ? "Créer" : "Enregistrer"}
+        </Button>
+      </div>
+    </form>
+  );
+}

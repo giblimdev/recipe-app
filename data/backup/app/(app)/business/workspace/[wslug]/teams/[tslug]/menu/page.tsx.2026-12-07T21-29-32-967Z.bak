@@ -1,0 +1,288 @@
+/*
+path :           app/(app)/business/workspace/[wslug]/teams/[tslug]/menu/page.tsx
+tag :            ["menu", "page", "list", "crud", "workspace", "team"]
+projectId:       <UltimateBaseApp>
+type:            page
+generic:         false
+
+role:            Liste des plats d'un restaurant, groupés par section.
+                 La gestion des sections est SÉPARÉE. Cette page affiche
+                 la carte (lecture + ajout rapide) et propose des liens
+                 vers la liste complète des plats (/items) et l'éditeur
+                 JSON (/import). Seuls les plats isAvailable = true sont
+                 affichés ici (les ruptures sont visibles sur /items).
+flow:            MenuPage → <Suspense> → MenuList
+                 (await params { wslug, tslug } → connection() →
+                 workspace.findUnique by slug → team.findFirst by
+                 { workspaceId, slug } → menu.findMany with sections +
+                 menuItem.findMany({ isAvailable: true }) → notFound() →
+                 jointure itemsBySection → MenuItemCard[] + section
+                 virtuelle « Non assignés »).
+ecosystem:       Menu = [ ...voir lib/validations/menu.ts... ]
+relatedFiles:    ["@/lib/db", "@/components/menu/MenuItemCard",
+                  "@/components/ui/button", "@/components/ui/card"]
+imports:         ["react", "next/server", "next/link", "next/navigation",
+                  "@/lib/db", "@/components/ui/button", "@/components/ui/card",
+                  "@/components/menu/MenuItemCard"]
+exports:         ["default MenuPage"]
+useBy:           []
+
+userStories:     ["*en tant que je veux consulter la carte d'un restaurant",
+                  "*en tant que je veux ajouter un plat rapidement",
+                  "*en tant que je veux accéder à tous les plats et à l'import/export JSON"]
+status:          wip
+pathChecked:     ✔true
+metaDataChecked: ✔true
+scriptChecked:   ✔true
+*/
+import { Suspense } from "react";
+import { connection } from "next/server";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/db";
+import { buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { MenuItemCard } from "@/components/menu/MenuItemCard";
+
+type PageProps = {
+  params: Promise<{ wslug: string; tslug: string }>;
+};
+
+async function MenuList({ params }: PageProps) {
+  const { wslug, tslug } = await params;
+  await connection();
+
+  const workspace = await prisma.workspace.findUnique({
+    where: { slug: wslug },
+    select: { id: true, slug: true },
+  });
+  if (!workspace) notFound();
+
+  const team = await prisma.team.findFirst({
+    where: { workspaceId: workspace.id, slug: tslug },
+    select: { id: true, name: true, slug: true },
+  });
+  if (!team) notFound();
+
+  // 1) Les menus du restaurant (actifs), avec leurs sections actives
+  const menus = await prisma.menu.findMany({
+    where: { teamId: team.id, status: { not: "ARCHIVED" } },
+    orderBy: [{ displayOrder: "asc" }, { name: "asc" }],
+    include: {
+      sections: {
+        where: { status: { not: "ARCHIVED" } },
+        orderBy: [{ displayOrder: "asc" }, { name: "asc" }],
+      },
+    },
+  });
+
+  // 2) Les items du restaurant — uniquement les disponibles sur cette vue
+  const items = await prisma.menuItem.findMany({
+    where: { teamId: team.id, isAvailable: true },
+    orderBy: [{ displayOrder: "asc" }, { name: "asc" }],
+    select: {
+      id: true,
+      Section: true,
+      name: true,
+      description: true,
+      imageUrl: true,
+      isVegetarian: true,
+      isVegan: true,
+      isSpicy: true,
+      isGlutenFree: true,
+      isAvailable: true,
+    },
+  });
+
+  // 3) Jointure applicative : items par Section
+  const itemsBySection = new Map<string, typeof items>();
+  for (const item of items) {
+    const key = item.Section ?? "";
+    const list = itemsBySection.get(key) ?? [];
+    list.push(item);
+    itemsBySection.set(key, list);
+  }
+
+  const unassigned = itemsBySection.get("") ?? [];
+
+  const base = `/business/workspace/${workspace.slug}/teams/${team.slug}/menu`;
+  const newItemHref = `${base}/items/new`;
+  const allItemsHref = `${base}/items`;
+  const importHref = `${base}/import`;
+
+  const totalSections = menus.reduce((acc, m) => acc + m.sections.length, 0);
+
+  return (
+    <>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            Carte — {team.name}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {items.length} plat{items.length > 1 ? "s" : ""}
+            {totalSections > 0
+              ? ` · ${totalSections} section${totalSections > 1 ? "s" : ""}`
+              : ""}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link href={newItemHref} className={buttonVariants({ size: "sm" })}>
+            + Plat
+          </Link>
+          <Link
+            href={allItemsHref}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            Tous les plats
+          </Link>
+          <Link
+            href={importHref}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            Import/Export JSON
+          </Link>
+          <Link
+            href={`/business/workspace/${workspace.slug}/teams/${team.slug}`}
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
+          >
+            Retour au restaurant
+          </Link>
+        </div>
+      </header>
+
+      {items.length === 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Aucun plat</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col items-start gap-3 text-sm text-muted-foreground">
+            <p>Ajoutez votre premier plat à la carte.</p>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                href={newItemHref}
+                className={buttonVariants({ size: "sm" })}
+              >
+                + Plat
+              </Link>
+              <Link
+                href={importHref}
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                Importer depuis un JSON
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          {menus.map((menu) => {
+            if (menu.sections.length === 0) return null;
+            return (
+              <section key={menu.id} className="flex flex-col gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold tracking-tight">
+                    {menu.name}
+                  </h2>
+                </div>
+                <div className="flex flex-col gap-3">
+                  {menu.sections.map((section) => {
+                    const sectionItems = itemsBySection.get(section.name) ?? [];
+                    if (sectionItems.length === 0) return null;
+                    return (
+                      <div
+                        key={section.id}
+                        className="flex flex-col gap-2 rounded-lg border bg-muted/20 p-3"
+                      >
+                        <div>
+                          <h3 className="text-sm font-semibold">
+                            {section.name}
+                          </h3>
+                          {section.description ? (
+                            <p className="text-xs text-muted-foreground">
+                              {section.description}
+                            </p>
+                          ) : null}
+                          <p className="text-xs text-muted-foreground">
+                            {sectionItems.length} plat
+                            {sectionItems.length > 1 ? "s" : ""}
+                          </p>
+                        </div>
+                        <div className="flex flex-col gap-2">
+                          {sectionItems.map((item) => (
+                            <MenuItemCard
+                              key={item.id}
+                              workspaceSlug={workspace.slug}
+                              teamSlug={team.slug}
+                              id={item.id}
+                              name={item.name}
+                              description={item.description}
+                              imageUrl={item.imageUrl}
+                              isVegetarian={item.isVegetarian}
+                              isVegan={item.isVegan}
+                              isSpicy={item.isSpicy}
+                              isGlutenFree={item.isGlutenFree}
+                              isAvailable={item.isAvailable}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
+
+          {unassigned.length > 0 ? (
+            <section className="flex flex-col gap-3">
+              <div>
+                <h2 className="text-lg font-semibold tracking-tight">
+                  Non assignés
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Plats sans section. Assignez-leur une section depuis
+                  l&apos;édition du plat.
+                </p>
+              </div>
+              <div className="flex flex-col gap-2">
+                {unassigned.map((item) => (
+                  <MenuItemCard
+                    key={item.id}
+                    workspaceSlug={workspace.slug}
+                    teamSlug={team.slug}
+                    id={item.id}
+                    name={item.name}
+                    description={item.description}
+                    imageUrl={item.imageUrl}
+                    isVegetarian={item.isVegetarian}
+                    isVegan={item.isVegan}
+                    isSpicy={item.isSpicy}
+                    isGlutenFree={item.isGlutenFree}
+                    isAvailable={item.isAvailable}
+                  />
+                ))}
+              </div>
+            </section>
+          ) : null}
+        </>
+      )}
+    </>
+  );
+}
+
+export default function MenuPage({ params }: PageProps) {
+  return (
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
+      <Suspense
+        fallback={
+          <div className="text-sm text-muted-foreground">
+            Chargement de la carte…
+          </div>
+        }
+      >
+        <MenuList params={params} />
+      </Suspense>
+    </main>
+  );
+}
