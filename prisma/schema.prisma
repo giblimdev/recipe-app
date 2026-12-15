@@ -229,12 +229,15 @@ model Profile {
 
 model Workspace {
   id          String   @id @default(cuid())
+  displayOrder Int     @default(0) // ordre d'affichage dans la liste
   name        String
   slug        String   @unique
   description String?
   status      String   @default("ACTIVE") @db.VarChar(32)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+  ingredients Ingredient[]
 
   // Membres du workspace avec leur rôle Workspace.
   members Membership[]
@@ -269,6 +272,7 @@ model Workspace {
 model WorkspaceSettings {
   id          String @id @default(cuid())
   workspaceId String @unique
+  displayOrder Int     @default(0) // ordre d'affichage dans la liste
 
   locale   String @default("fr")
   timezone String @default("Europe/Paris")
@@ -323,6 +327,7 @@ model WorkspaceSettings {
 model Membership {
   workspaceId String
   userId      String
+  displayOrder Int     @default(0) // ordre d'affichage dans la liste
 
   // Rôle Workspace : OWNER | ADMIN | MEMBER | GUEST.
   role String @default("MEMBER") @db.VarChar(32)
@@ -375,7 +380,7 @@ model Membership {
 model Team {
   id           String   @id @default(cuid())
   workspaceId  String
-  displayOrder Int
+  displayOrder Int     @default(0) // ordre d'affichage dans la liste
   name         String
   slug         String
   imageUrl     String?  @db.Text
@@ -576,6 +581,7 @@ model MenuItem {
   id           String  @id @default(cuid())
   workspaceId  String
   teamId       String
+  recipeId     String? // optionnel, pour lier un MenuItem à une recette existante
   displayOrder Int     @default(0) // ordre d'affichage dans la liste
   Section      String // select de MenuSection ("Entrées", "Plats", "Desserts") 
   name         String // "Burger maison", "Tiramisu"
@@ -597,7 +603,7 @@ model MenuItem {
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   team      Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
-
+ recipe   Recipe?   @relation(fields: [recipeId], references: [recipeid], onDelete: SetNull)
   @@index([workspaceId, teamId])
   @@index([displayOrder])
   @@index([teamId, isAvailable])
@@ -703,6 +709,7 @@ model IngredientCategory {
 
 model Ingredient {
   id           String  @id @default(cuid())
+  workspaceId String?
   displayOrder Int     @default(0) // ordre d'affichage dans la liste
   imageUrl     String? @db.Text
   name         String
@@ -720,7 +727,9 @@ model Ingredient {
 
   // Sauvegarde JSON facultative
   savedIngredientJson Json? @db.JsonB
+workspace Workspace? @relation(    fields: [workspaceId],  references: [id],    onDelete: Cascade)
 
+  @@index([workspaceId])
   @@index([name])
   @@map("ingredient")
 }
@@ -771,6 +780,7 @@ model Recipe {
   title       String
   slug        String
   description String?
+  RecipeCategories   String[] // catégorie de recette (ex: "Vegan", "Sans gluten", "Low carb", "Keto", "Paleo", "Sans lactose", "Végétarien", "Diététique", "Recette rapide", "Recette familiale", etc.)
   imageUrl    String?
 
   // Rendement
@@ -789,8 +799,9 @@ model Recipe {
   cookMinutes Int?
 
   // Relations
-  ingredients RecipeIngredient[]
+  ingredients RecipeIngredient[] 
   steps       RecipeStep[]
+ menuItems MenuItem[]
 
   workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
@@ -798,7 +809,7 @@ model Recipe {
 
   author User? @relation(fields: [authorId], references: [id], onDelete: SetNull)
 
-  // Sauvegarde JSON facultative
+  // Sauvegarde JSON facultative 
   savedRecipeJson Json? @db.JsonB
 
   createdAt DateTime  @default(now())
@@ -810,7 +821,7 @@ model Recipe {
   @@index([teamId])
   @@index([authorId])
   @@map("recipe")
-}
+ }
 
 model RecipeStep {
   id           String   @id @default(cuid())

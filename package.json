@@ -1,6 +1,6 @@
 {
-  "name": "ultimate-base-app-v4",
-  "version": "0.2.2",
+  "name": "recipe-app-v0",
+  "version": "0.0.1",
   "private": true,
   "scripts": {
     "dev": "next dev",

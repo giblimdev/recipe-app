@@ -8,7 +8,7 @@ generic:         true
 
 role:            Source de vérité unique de la navigation globale de
                  l'application. Les données sont externalisées dans
-                 data/nav.json (éditable sans toucher au code TS). Ce
+                 data/nav.json (éditable sans toucher au code TS). Ce 
                  module importe le JSON, mappe les noms d'icônes vers les
                  composants lucide-react, valide les types NavModule /
                  NavItem, et expose NAV_MODULES ainsi que les helpers
@@ -193,7 +193,7 @@ export function getNavItemByPath(pathname: string): {
         return { module: navModule, item };
       }
     }
-  }
+  } 
   return null;
 }
 

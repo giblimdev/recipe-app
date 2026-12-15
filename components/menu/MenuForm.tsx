@@ -1,202 +1,239 @@
 /*
 path :           components/menu/MenuForm.tsx
-tag :            ["menu", "component", "form", "crud", "workspace", "team"]
-projectId:       <UltimateBaseApp>
-type:            component
-generic:         false
+tag :            ["menu", "form", "dialog", "client", "rhf", "zod"]
+projectId :      <UltimateBaseApp>
+type :           component
+generic :        false
 
-role:            Formulaire client de création / édition d'un Menu (la carte
-                 d'un restaurant). Champs : name, description, displayOrder,
-                 status. En mode create, le workspaceId et le teamId sont
-                 fournis par la page ; en mode edit, l'id du menu est ajouté.
-flow:            MenuForm({ mode, workspaceId, teamId, workspaceSlug,
-                 teamSlug, initial }) → onSubmit → payload sans slug →
-                 createMenu | updateMenu → toast → router.push(menu).
-ecosystem:       Menu = [ ...voir lib/validations/menu.ts... ]
-relatedFiles:    ["@/app/actions/menu/createMenu.ts",
-                  "@/app/actions/menu/updateMenu.ts",
-                  "@/lib/validations/menu"]
-imports:         ["react", "next/navigation", "@/components/ui/button",
-                  "@/components/ui/input", "@/components/ui/label",
-                  "@/components/ui/textarea",
-                  "@/components/ui/select",
-                  "@/lib/validations/menu",
-                  "@/app/actions/menu/createMenu",
-                  "@/app/actions/menu/updateMenu", "sonner"]
-exports:         ["MenuForm", "MenuFormProps"]
-useBy:           ["@/app/(app)/business/workspace/[wslug]/teams/[tslug]/menu/new/page.tsx",
-                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/menu/[menuId]/edit/page.tsx"]
+role :           Modale de création/édition d'un menu.
+                 - 1 resolver Zod (createMenuSchema) utilisé en create ET edit.
+                 - Contenu dans MenuFormInner (DANS DialogContent) → reset
+                   naturel à la fermeture, ZÉRO useEffect.
 
-userStories:     ["*en tant que je veux créer ou éditer une carte"]
-status:          wip
-pathChecked:     ✔true
-metaDataChecked: ✔true
-scriptChecked:   ✔true
+userStories :    ["*en tant qu'utilisateur je veux créer/éditer un menu"]
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
+scriptChecked :  ✔true
 */
+
 "use client";
 
-import * as React from "react";
-import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import type { CreateMenuInput } from "@/lib/validations/menu";
-import { createMenu } from "@/app/actions/menu/createMenu";
-import { updateMenu } from "@/app/actions/menu/updateMenu";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
+import { FormField } from "@/components/shared/FormField";
+import {
+  createMenuSchema,
+  type CreateMenuFormValues,
+} from "@/lib/menu/schemas";
+import {
+  createMenuAction,
+  updateMenuAction,
+} from "@/actions/menu/actions";
+import type { MenuRow } from "@/lib/menu/types";
 
-type Status = CreateMenuInput["status"];
-
-export type MenuFormProps =
-  | {
-      mode: "create";
-      workspaceId: string;
-      teamId: string;
-      workspaceSlug: string;
-      teamSlug: string;
-      initial?: undefined;
-    }
-  | {
-      mode: "edit";
-      workspaceId: string;
-      teamId: string;
-      workspaceSlug: string;
-      teamSlug: string;
-      initial: {
-        id: string;
-        name: string;
-        description: string | null;
-        displayOrder: number;
-        status: Status;
-      };
-    };
+export type MenuFormProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  mode: "create" | "edit";
+  workspaceId: string;
+  teamId: string;
+  menu?: MenuRow;
+  onSuccess: () => void;
+};
 
 export function MenuForm({
+  open,
+  onOpenChange,
+  mode,
   workspaceId,
   teamId,
-  workspaceSlug,
-  teamSlug,
-  ...rest
+  menu,
+  onSuccess,
 }: MenuFormProps) {
-  const router = useRouter();
-  const initial =
-    rest.mode === "edit"
-      ? rest.initial
-      : {
-          name: "",
-          description: null as string | null,
-          displayOrder: 0,
-          status: "ACTIVE" as Status,
-        };
-
-  const [name, setName] = React.useState(initial.name);
-  const [description, setDescription] = React.useState(initial.description ?? "");
-  const [displayOrder, setDisplayOrder] = React.useState(initial.displayOrder);
-  const [status, setStatus] = React.useState<Status>(initial.status);
-  const [pending, startTransition] = React.useTransition();
-
-  const redirectTo = `/business/workspace/${workspaceSlug}/teams/${teamSlug}/menu`;
-
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    startTransition(async () => {
-      const payload = {
-        workspaceId,
-        teamId,
-        name: name.trim(),
-        description: description.trim() === "" ? null : description.trim(),
-        displayOrder: Number(displayOrder) || 0,
-        status,
-      };
-
-      const result =
-        rest.mode === "create"
-          ? await createMenu(payload)
-          : await updateMenu({ id: rest.initial.id, ...payload });
-
-      if (result.ok) {
-        toast.success("Carte enregistrée");
-        router.push(redirectTo);
-        router.refresh();
-      } else {
-        toast.error(result.error);
-      }
-    });
-  };
+  const isEdit = mode === "edit" && menu !== undefined;
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="menu-name">Nom de la carte</Label>
-        <Input
-          id="menu-name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="ex. Carte du midi"
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
+        <MenuFormInner
+          key={menu?.id ?? "new"}
+          isEdit={isEdit}
+          workspaceId={workspaceId}
+          teamId={teamId}
+          menu={menu}
+          onOpenChange={onOpenChange}
+          onSuccess={onSuccess}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function MenuFormInner({
+  isEdit,
+  workspaceId,
+  teamId,
+  menu,
+  onOpenChange,
+  onSuccess,
+}: {
+  isEdit: boolean;
+  workspaceId: string;
+  teamId: string;
+  menu?: MenuRow;
+  onOpenChange: (open: boolean) => void;
+  onSuccess: () => void;
+}) {
+  const [submitting, setSubmitting] = useState(false);
+
+  const form = useForm<CreateMenuFormValues>({
+    resolver: zodResolver(createMenuSchema),
+    mode: "onChange",
+    defaultValues: {
+      name: menu?.name ?? "",
+      description: menu?.description ?? "",
+      status:
+        (menu?.status as CreateMenuFormValues["status"]) ?? "ACTIVE",
+    },
+  });
+
+  const onSubmit = form.handleSubmit(async (values) => {
+    setSubmitting(true);
+
+    const payload = {
+      name: values.name,
+      description: values.description || undefined,
+      status: values.status,
+    };
+
+    const result =
+      isEdit && menu
+        ? await updateMenuAction(menu.id, workspaceId, teamId, payload)
+        : await createMenuAction(workspaceId, teamId, payload);
+
+    setSubmitting(false);
+
+    if (!result.success) {
+      if (result.error.fieldErrors) {
+        for (const [field, errors] of Object.entries(result.error.fieldErrors)) {
+          form.setError(field as keyof CreateMenuFormValues, {
+            message: errors[0],
+          });
+        }
+      }
+      toast.error(result.error.message);
+      return;
+    }
+
+    toast.success(
+      isEdit
+        ? `Menu « ${values.name} » mis à jour.`
+        : `Menu « ${values.name} » créé.`,
+    );
+    onSuccess();
+  });
+
+  const errors = form.formState.errors;
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>
+          {isEdit ? `Modifier « ${menu?.name} »` : "Nouveau menu"}
+        </DialogTitle>
+        <DialogDescription>
+          {isEdit
+            ? "Modifiez les informations du menu."
+            : "Créez un nouveau menu pour cet établissement."}
+        </DialogDescription>
+      </DialogHeader>
+
+      <form onSubmit={onSubmit} className="mt-4 flex flex-col gap-4" noValidate>
+        <FormField
+          htmlFor="menu-name"
+          label="Nom"
           required
-        />
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="menu-description">Description (optionnel)</Label>
-        <Textarea
-          id="menu-description"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          rows={3}
-        />
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="menu-order">Ordre d&apos;affichage</Label>
-        <Input
-          id="menu-order"
-          type="number"
-          min={0}
-          value={displayOrder}
-          onChange={(e) => setDisplayOrder(Number(e.target.value))}
-          aria-describedby="menu-order-help"
-        />
-        <p id="menu-order-help" className="text-xs text-muted-foreground">
-          Nombre plus petit = affiché en premier.
-        </p>
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="menu-status">Statut</Label>
-        <Select value={status} onValueChange={(v) => setStatus(v as Status)}>
-          <SelectTrigger id="menu-status">
-            <SelectValue placeholder="Choisir un statut" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="ACTIVE">Actif</SelectItem>
-            <SelectItem value="INACTIVE">Inactif</SelectItem>
-            <SelectItem value="ARCHIVED">Archivé</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={pending}>
-          {pending ? "Enregistrement…" : "Enregistrer"}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => router.push(redirectTo)}
-          disabled={pending}
+          error={errors.name?.message}
         >
-          Annuler
-        </Button>
-      </div>
-    </form>
+          <Input
+            id="menu-name"
+            autoFocus
+            autoComplete="off"
+            disabled={submitting}
+            {...form.register("name")}
+            className="h-11"
+            aria-invalid={errors.name ? true : undefined}
+          />
+        </FormField>
+
+        <FormField
+          htmlFor="menu-description"
+          label="Description"
+          hint="Optionnel."
+          error={errors.description?.message}
+        >
+          <Textarea
+            id="menu-description"
+            rows={3}
+            disabled={submitting}
+            {...form.register("description")}
+          />
+        </FormField>
+
+        <FormField
+          htmlFor="menu-status"
+          label="Statut"
+          error={errors.status?.message}
+        >
+          <select
+            id="menu-status"
+            disabled={submitting}
+            {...form.register("status")}
+            className="h-11 w-full rounded-md border bg-background px-3 text-sm"
+          >
+            <option value="DRAFT">Brouillon</option>
+            <option value="ACTIVE">Publié</option>
+            <option value="ARCHIVED">Archivé</option>
+          </select>
+        </FormField>
+
+        <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={submitting}
+            className="h-11 w-full sm:w-auto"
+          >
+            Annuler
+          </Button>
+          <Button
+            type="submit"
+            disabled={submitting || !form.formState.isValid}
+            aria-busy={submitting}
+            className="h-11 w-full sm:w-auto"
+          >
+            {submitting
+              ? "Enregistrement…"
+              : isEdit
+                ? "Enregistrer"
+                : "Créer"}
+          </Button>
+        </div>
+      </form>
+    </>
   );
 }

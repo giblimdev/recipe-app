@@ -114,13 +114,13 @@
     "items": [
       {
       "label": "Workspaces",
-      "href": "/business/workspace",
+      "href": "/business/workspaces",
       "icon": "Building2",
       "status": "ready"
     },
     {
       "label": "Workspace trash",
-      "href": "/business/workspace/trash",
+      "href": "/business/workspaces/trash",
       "icon": "Building2",
       "status": "ready"
     }    
@@ -135,21 +135,16 @@
   "accent": "text-rose-600 dark:text-rose-400",
   "requiresPlatformRole": "SUPER_ADMIN",
   "items": [
-    {
-      "label": "Rôles plateforme",
-      "href": "/superadmin",
-      "icon": "ShieldCheck",
-      "status": "ready"
-    },
+    
     {
       "label": "Catégories d'ingrédients",
-      "href": "/superadmin/recipe/IngredientCategory",
+      "href": "/superadmin/ingredient-categories",
       "icon": "Carrot",
       "status": "ready"
     },
     {
       "label": "Allergènes",
-      "href": "/superadmin/recipe/Allergen",
+      "href": "/superadmin/allergens",
       "icon": "AlertTriangle",
       "status": "ready"
     }

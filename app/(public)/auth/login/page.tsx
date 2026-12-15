@@ -3,7 +3,7 @@ path :           app/(public)/auth/login/page.tsx
 tag :            ["auth", "login", "page", "form", "zod", "ux", "password"]
 projectId :      <UltimateBaseApp>
 type :           page
-generic :        false
+generic :        false 
 
 role :           Page de connexion pro. Contenu de la carte fourni par
                  auth/layout.tsx (carte centrée, en-tête de marque, footer
