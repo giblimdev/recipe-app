@@ -1,6 +1,6 @@
 /*
 path :           components/ingredient/IngredientList.tsx
-tag :            ["ingredient", "list", "dnd", "client"]
+tag :            ["ingredient", "list", "dnd", "client", "accent", "emerald"]
 projectId :      <UltimateBaseApp>
 type :           component
 generic :        false
@@ -9,12 +9,17 @@ role :           Vue LISTE (lignes compactes) des ingrédients avec DnD.
                  Wrap SortableList (même pattern que IngredientCategoryList :
                  adapte la signature (activeId, overId) vers un tableau
                  réordonné passé au parent).
+                 Chaque ligne utilise CardSurface tone="emerald" (bordure
+                 gauche colorée) pour cohérence avec IngredientCard (grille)
+                 et l'accent "Ingrédients" de WorkspaceDetailView.
 
 flow :           props ingredients → SortableList → adapter onReorder.
+                 Chaque item rendu = CardSurface(emerald) → DragHandle +
+                 contenu + prix + actions.
 
 ecosystem :      Ingredient = [...]
-relatedFiles :   ["@/components/dnd/SortableList.tsx", "@/components/dnd/DragHandle.tsx", "@/lib/ingredient/types.ts"]
-imports :        ["next/link", "lucide-react", "@/components/dnd/SortableList", "@/components/dnd/DragHandle", "@/components/ui/button", "@/components/ui/badge", "@/lib/ingredient/types"]
+relatedFiles :   ["@/components/dnd/SortableList.tsx", "@/components/dnd/DragHandle.tsx", "@/components/shared/AccentCard.tsx", "@/lib/ingredient/types.ts"]
+imports :        ["next/link", "lucide-react", "@/components/dnd/SortableList", "@/components/dnd/DragHandle", "@/components/shared/AccentCard", "@/components/ui/button", "@/components/ui/badge", "@/lib/ingredient/types"]
 exports :        ["IngredientList"]
 useBy :          ["@/components/ingredient/IngredientsView.tsx"]
 
@@ -31,6 +36,7 @@ import Link from "next/link";
 import { Pencil, Trash2, ExternalLink } from "lucide-react";
 import { SortableList } from "@/components/dnd/SortableList";
 import { DragHandle } from "@/components/dnd/DragHandle";
+import { CardSurface } from "@/components/shared/AccentCard";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { IngredientRow } from "@/lib/ingredient/types";
@@ -76,7 +82,10 @@ export function IngredientList({
       items={ingredients}
       onReorder={handleInternalReorder}
       renderItem={(ingredient: IngredientRow) => (
-        <div className="flex items-center gap-3 rounded-md border p-3">
+        <CardSurface
+          tone="emerald"
+          className="flex items-center gap-3 p-3"
+        >
           <DragHandle ariaLabel={`Réordonner ${ingredient.name}`} />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
@@ -146,7 +155,7 @@ export function IngredientList({
               <Trash2 className="h-4 w-4" />
             </Button>
           </div>
-        </div>
+        </CardSurface>
       )}
     />
   );

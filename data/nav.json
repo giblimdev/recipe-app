@@ -111,7 +111,7 @@
     "href": "/business",
     "icon": "Briefcase",
     "accent": "text-orange-600 dark:text-orange-400",
-    "items": [
+    "items": [ 
       {
       "label": "Workspaces",
       "href": "/business/workspaces",

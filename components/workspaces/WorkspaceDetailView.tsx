@@ -1,6 +1,6 @@
 /*
 path :           components/workspaces/WorkspaceDetailView.tsx
-tag :            ["workspace", "detail", "client", "inline-edit", "delete"]
+tag :            ["workspace", "detail", "client", "inline-edit", "delete", "navigation"]
 projectId :      <UltimateBaseApp>
 type :           component
 generic :        false
@@ -8,38 +8,46 @@ generic :        false
 role :           Vue client de la fiche workspace avec édition inline
                  (consultation ↔ édition en place, sans modale ni
                  FormWorkspace séparé — cf. guide §7.2). En mode consultation :
-                 affiche nom, slug, statut, rôle, description, compteurs et
-                 métadonnées. En mode édition : transforme nom, description et
-                 statut en champs éditables à leur emplacement ; boutons
-                 Enregistrer / Annuler. Enregistrement = PATCH partiel via
+                 affiche nom, slug, statut, rôle, description, métadonnées,
+                 et 3 AccentCard cliquables (tone emerald=Ingrédients,
+                 blue=Recettes, amber=Établissements) avec compteurs.
+                 En mode édition : transforme nom, description et statut en
+                 champs éditables à leur emplacement ; boutons Enregistrer /
+                 Annuler. Enregistrement = PATCH partiel via
                  updateWorkspaceAction. Suppression via DeleteDialog (bloquée
                  si dépendances > 0). Bouton Supprimer visible seulement pour
                  OWNER (contrôle UI, le service revalide côté serveur).
 
 flow :           editing state → inputs → save → updateWorkspaceAction →
                  router.refresh() ; delete → deleteWorkspaceAction →
-                 router.push("/business/workspace").
+                 router.push("/business/workspaces") ;
+                 navigation → AccentCard href vers /business/workspaces/[id]/
+                 {ingredients, recipes, teams}.
 
 ecosystem :      Workspace = [
-                   "@/actions/workspace/actions.ts",
-                   "@/app/business/workspace/[workspaceId]/page.tsx",
-                   "@/app/business/workspace/new/page.tsx",
-                   "@/app/business/workspace/page.tsx",
-                   "@/components/workspace/CreateWorkspaceForm.tsx",
-                   "@/components/workspace/WorkspaceCard.tsx",
-                   "@/components/workspace/WorkspaceDetailView.tsx",
-                   "@/components/workspace/WorkspacesView.tsx",
-                   "@/lib/workspace/queries.ts",
-                   "@/lib/workspace/schemas.ts",
-                   "@/lib/workspace/service.ts",
-                   "@/lib/workspace/types.ts",
+                   "@/actions/workspaces/actions.ts",
+                   "@/app/business/workspaces/[workspaceId]/page.tsx",
+                   "@/app/business/workspaces/[workspaceId]/ingredients/page.tsx",
+                   "@/app/business/workspaces/[workspaceId]/recipes/page.tsx",
+                   "@/app/business/workspaces/[workspaceId]/teams/page.tsx",
+                   "@/app/business/workspaces/new/page.tsx",
+                   "@/app/business/workspaces/page.tsx",
+                   "@/components/workspaces/CreateWorkspaceForm.tsx",
+                   "@/components/workspaces/WorkspaceCard.tsx",
+                   "@/components/workspaces/WorkspaceDetailView.tsx",
+                   "@/components/workspaces/WorkspacesView.tsx",
+                   "@/lib/workspaces/queries.ts",
+                   "@/lib/workspaces/schemas.ts",
+                   "@/lib/workspaces/service.ts",
+                   "@/lib/workspaces/types.ts",
                  ]
-relatedFiles :   ["@/actions/workspace/actions.ts", "@/components/shared/DeleteDialog.tsx", "@/components/shared/StatusBadge.tsx"]
-imports :        ["react", "next/navigation", "sonner", "lucide-react", "@/components/shared/BusinessPageHeader", "@/components/shared/StatusBadge", "@/components/shared/FormField", "@/components/shared/DeleteDialog", "@/components/ui/input", "@/components/ui/textarea", "@/components/ui/button", "@/actions/workspace/actions", "@/lib/workspace/types"]
+relatedFiles :   ["@/actions/workspaces/actions.ts", "@/components/shared/AccentCard.tsx", "@/components/shared/DeleteDialog.tsx", "@/components/shared/StatusBadge.tsx", "@/components/shared/BusinessPageHeader.tsx", "@/components/shared/FormField.tsx"]
+imports :        ["react", "next/navigation", "sonner", "lucide-react", "@/components/shared/AccentCard", "@/components/shared/BusinessPageHeader", "@/components/shared/StatusBadge", "@/components/shared/FormField", "@/components/shared/DeleteDialog", "@/components/ui/input", "@/components/ui/textarea", "@/components/ui/button", "@/actions/workspaces/actions", "@/lib/workspaces/types"]
 exports :        ["WorkspaceDetailView"]
-useBy :          ["@/app/business/workspace/[workspaceId]/page.tsx"]
+useBy :          ["@/app/business/workspaces/[workspaceId]/page.tsx"]
 
 userStories :    ["*en tant qu'utilisateur je veux consulter et modifier les infos de mon workspace sans changer de page",
+                  "*en tant qu'utilisateur je veux accéder rapidement aux ingrédients, recettes et établissements de mon workspace",
                   "*en tant qu'utilisateur je veux être averti si des dépendances bloquent la suppression"]
 status :         wip
 pathChecked :    ✔true
@@ -53,7 +61,8 @@ scriptChecked :  ✔true
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2, Carrot, BookOpen, Store } from "lucide-react";
+import { AccentCard } from "@/components/shared/AccentCard";
 import { BusinessPageHeader } from "@/components/shared/BusinessPageHeader";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { FormField } from "@/components/shared/FormField";
@@ -70,6 +79,8 @@ import type { WorkspaceStatus, WorkspaceSummary } from "@/lib/workspaces/types";
 type WorkspaceDetailViewProps = {
   workspace: WorkspaceSummary;
 };
+
+const countLabel = (n: number) => `${n} élément${n > 1 ? "s" : ""}`;
 
 export function WorkspaceDetailView({ workspace }: WorkspaceDetailViewProps) {
   const router = useRouter();
@@ -126,7 +137,7 @@ export function WorkspaceDetailView({ workspace }: WorkspaceDetailViewProps) {
     }
 
     toast.success("Workspace supprimé.");
-    router.push("/business/workspace");
+    router.push("/business/workspaces");
   }
 
   return (
@@ -135,8 +146,7 @@ export function WorkspaceDetailView({ workspace }: WorkspaceDetailViewProps) {
         title={workspace.name}
         description={workspace.description ?? undefined}
         breadcrumb={[
-          { label: "Business", href: "/business" },
-          { label: "Workspaces", href: "/business/workspace" },
+          { label: "Workspaces", href: "/business/workspaces" },
           { label: workspace.name },
         ]}
         actions={
@@ -244,15 +254,39 @@ export function WorkspaceDetailView({ workspace }: WorkspaceDetailViewProps) {
               />
             </dl>
 
-            <dl className="grid max-w-2xl grid-cols-3 gap-4 rounded-md border p-4">
-              <DetailItem label="Ingrédients" value={String(workspace.counts.ingredients)} />
-              <DetailItem label="Recettes" value={String(workspace.counts.recipes)} />
-              <DetailItem label="Équipes" value={String(workspace.counts.teams)} />
-            </dl>
+            <div className="grid max-w-2xl grid-cols-1 gap-3 sm:grid-cols-3">
+              <AccentCard
+                tone="emerald"
+                icon={<Carrot className="size-5" aria-hidden="true" />}
+                title="Ingrédients"
+                subtitle={countLabel(workspace.counts.ingredients)}
+                href={`/business/workspaces/${workspace.id}/ingredients`}
+              />
+              <AccentCard
+                tone="blue"
+                icon={<BookOpen className="size-5" aria-hidden="true" />}
+                title="Recettes"
+                subtitle={countLabel(workspace.counts.recipes)}
+                href={`/business/workspaces/${workspace.id}/recipes`}
+              />
+              <AccentCard
+                tone="amber"
+                icon={<Store className="size-5" aria-hidden="true" />}
+                title="Établissements"
+                subtitle={countLabel(workspace.counts.teams)}
+                href={`/business/workspaces/${workspace.id}/teams`}
+              />
+            </div>
 
             <div className="grid max-w-2xl grid-cols-1 gap-2 text-xs text-muted-foreground sm:grid-cols-2">
-              <p>Créé le : {new Date(workspace.createdAt).toLocaleString("fr-FR")}</p>
-              <p>Modifié le : {new Date(workspace.updatedAt).toLocaleString("fr-FR")}</p>
+              <p>
+                Créé le :{" "}
+                {new Date(workspace.createdAt).toLocaleString("fr-FR")}
+              </p>
+              <p>
+                Modifié le :{" "}
+                {new Date(workspace.updatedAt).toLocaleString("fr-FR")}
+              </p>
             </div>
           </>
         )}

@@ -2,7 +2,7 @@
 path :           components/ingredient/IngredientForm.tsx
 tag :            ["ingredient", "form", "dialog", "client", "rhf", "zod"]
 projectId :      <UltimateBaseApp>
-type :           component
+type :           component 
 generic :        false
 
 role :           Modale de création/édition d'un ingrédient.
@@ -29,7 +29,7 @@ userStories :    ["*en tant qu'utilisateur je veux créer un ingrédient",
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
-scriptChecked :  ✔true
+scriptChecked :  ✔true 
 */
 
 "use client";

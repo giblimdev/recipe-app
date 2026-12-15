@@ -12,10 +12,20 @@ role :           Types du référentiel Recipe (par workspace).
                  - RecipeRef (id + name + defaultUnit + unitPrice) pour le
                    select d'ingrédients dans le formulaire.
                  - RecipeJsonRow : format JSON export/import.
+                 - MissingIngredientRef (NOUVEAU) : ingrédient manquant
+                   collecté lors d'un import. Champs :
+                   * name (obligatoire) — nom tel qu'il apparaît dans le JSON
+                   * usedInSlugs — slugs des recettes qui le requièrent
+                   * defaultUnit? — unité suggérée (par l'IA)
+                   * reason? — raison fournie par l'IA (contexte)
+                 - ImportRecipeResult : résultat d'import avec
+                   missingIngredients (fusion IA + détectés) et errors.
 
 flow :           utilisé par schemas / queries / service / actions / components.
 
-userStories :    ["*en tant qu'utilisateur je veux manipuler des recettes typées"]
+userStories :    ["*en tant qu'utilisateur je veux manipuler des recettes typées",
+                  "*en tant qu'utilisateur je veux un feedback clair sur les ingrédients manquants après un import",
+                  "*en tant qu'IA je veux signaler un ingrédient manquant avec son unité et une raison"]
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
@@ -141,9 +151,37 @@ export type RecipeJsonRow = {
   steps: { instruction: string; durationMin?: number | null }[];
 };
 
+/**
+ * Ingrédient manquant collecté lors d'un import recettes.
+ * - name (obligatoire) : nom tel qu'il apparaît dans le JSON source.
+ * - usedInSlugs : slugs des recettes qui le requièrent (vide si signalé
+ *   proactivement par l'IA sans recette associée).
+ * - defaultUnit? : unité suggérée par l'IA (optionnel, pour aider la
+ *   création ultérieure).
+ * - reason? : contexte fourni par l'IA (ex: "Poule au pot nécessite une
+ *   volaille entière").
+ */
+export type MissingIngredientRef = {
+  name: string;
+  usedInSlugs: string[];
+  defaultUnit?: string;
+  reason?: string;
+};
+
+/**
+ * Résultat d'import JSON de recettes.
+ * - created / updated / skipped : compteurs classiques.
+ * - missingIngredients : ingrédients absents du workspace (à créer avant
+ *   de relancer l'import). Fusionnés depuis deux sources :
+ *   * ceux détectés à la volée (une recette qui ne peut pas être créée)
+ *   * ceux fournis proactivement par l'IA dans `missingIngredients[]`
+ *   Dédupliqués par nom (case-insensitive).
+ * - errors : erreurs par ligne (index, slug, message).
+ */
 export type ImportRecipeResult = {
   created: number;
   updated: number;
   skipped: number;
+  missingIngredients: MissingIngredientRef[];
   errors: { index: number; slug?: string; message: string }[];
 };

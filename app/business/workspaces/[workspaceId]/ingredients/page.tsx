@@ -35,8 +35,8 @@ import { getIngredientsByWorkspace } from "@/lib/ingredient/queries";
 import { getAllAllergens } from "@/lib/allergen/queries";
 import { getAllIngredientCategories } from "@/lib/ingredient-category/queries";
 import { IngredientsView } from "@/components/ingredient/IngredientsView";
-
-export const instant = false;
+ 
+export const instant = false; 
 
 export default async function IngredientsPage({
   params,
@@ -46,7 +46,7 @@ export default async function IngredientsPage({
   await connection();
 
   const session = await getSession();
-  if (!session) redirect("/login");
+  if (!session) redirect("/auth/login");
 
   const { workspaceId } = await params;
   const workspace = await getWorkspaceForUser(workspaceId, session.user.id);

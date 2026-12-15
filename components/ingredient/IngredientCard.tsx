@@ -1,22 +1,25 @@
 /*
 path :           components/ingredient/IngredientCard.tsx
-tag :            ["ingredient", "card", "client"]
+tag :            ["ingredient", "card", "client", "accent", "emerald"]
 projectId :      <UltimateBaseApp>
 type :           component
 generic :        false
 
 role :           Carte d'un ingrédient (utilisée en vue grille). Affiche nom,
                  catégories badges, allergènes badges, prix formaté + unité,
-                 actions (Voir / Modifier / Supprimer).
+                 actions (Voir / Modifier / Supprimer). Surface colorée via
+                 CardSurface tone="emerald" (aligné sur WorkspaceDetailView →
+                 Ingrédients).
 
                  ⚠️ Pas de champ `status` dans le schéma → pas de badge
                  "Archivé". Voir la note en tête de phase.
 
-flow :           props ingredient + callbacks → carte avec boutons.
+flow :           props ingredient + callbacks → CardSurface emerald → carte
+                 avec boutons.
 
 ecosystem :      Ingredient = [...]
-relatedFiles :   ["@/lib/ingredient/types.ts"]
-imports :        ["next/link", "lucide-react", "@/components/ui/button", "@/components/ui/badge", "@/lib/ingredient/types"]
+relatedFiles :   ["@/lib/ingredient/types.ts", "@/components/shared/AccentCard.tsx"]
+imports :        ["next/link", "lucide-react", "@/components/ui/button", "@/components/ui/badge", "@/components/shared/AccentCard", "@/lib/ingredient/types"]
 exports :        ["IngredientCard"]
 useBy :          ["@/components/ingredient/IngredientGrid.tsx"]
 
@@ -33,6 +36,7 @@ import Link from "next/link";
 import { Pencil, Trash2, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { CardSurface } from "@/components/shared/AccentCard";
 import type { IngredientRow } from "@/lib/ingredient/types";
 
 export type IngredientCardProps = {
@@ -58,7 +62,7 @@ export function IngredientCard({
   onDelete,
 }: IngredientCardProps) {
   return (
-    <div className="flex h-full flex-col gap-3 rounded-lg border p-4">
+    <CardSurface tone="emerald" className="flex h-full flex-col gap-3 p-4">
       <div>
         <div className="flex items-start justify-between gap-2">
           <span className="truncate font-medium">{ingredient.name}</span>
@@ -130,6 +134,6 @@ export function IngredientCard({
           <Trash2 className="h-4 w-4" />
         </Button>
       </div>
-    </div>
+    </CardSurface>
   );
 }

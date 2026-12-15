@@ -1,11 +1,13 @@
 /*
 path :           components/recipe/RecipesView.tsx
-tag :            ["recipe", "view", "wrapper", "client"]
+tag :            ["recipe", "view", "wrapper", "client", "header"]
 projectId :      <UltimateBaseApp>
 type :           component
 generic :        false
 
 role :           Wrapper client de la page liste. Gère :
+                 - BusinessPageHeader (titre, description, breadcrumb, CTA
+                   "Nouvelle recette" + "Import/Export JSON") ;
                  - toggle liste/grille ;
                  - recherche debouncée ;
                  - filtre statut (Draft/Published/Archived + "Toutes") ;
@@ -13,8 +15,29 @@ role :           Wrapper client de la page liste. Gère :
                  - dialog suppression ;
                  - bouton "Import/Export JSON" → modale RecipeJsonManager ;
                  - handler onReorder → reorderRecipesAction.
+                 Layout cohérent avec WorkspaceDetailView / IngredientsView :
+                 contenu dans un wrapper `p-4 sm:p-6`.
 
-userStories :    ["*en tant qu'utilisateur je veux basculer liste/grille, filtrer et importer/exporter mes recettes"]
+                 ⚠️ Après import réussi : router.refresh() pour re-render
+                 + fermeture du dialog via onClose (passé par RecipesView).
+                 En cas d'ingrédients manquants, le dialog reste ouvert
+                 (RecipeJsonManager gère) pour que l'utilisateur puisse
+                 copier le JSON des manquants.
+
+flow :           props recipes → filtres locaux → List|Grid → modales.
+                 Layout : BusinessPageHeader → wrapper p-4 sm:p-6 → toolbar →
+                 états vides → List|Grid → modales.
+                 Import : router.refresh() + setJsonOpen(false).
+
+ecosystem :      Recipe = [...]
+relatedFiles :   ["@/components/recipe/RecipeList.tsx", "@/components/recipe/RecipeGrid.tsx", "@/components/recipe/RecipeForm.tsx", "@/components/recipe/RecipeJsonManager.tsx", "@/components/shared/BusinessPageHeader.tsx", "@/actions/recipe/actions.ts"]
+imports :        ["react", "next/navigation", "sonner", "lucide-react", "@/components/ui/button", "@/components/ui/input", "@/components/ui/dialog", "@/components/shared/BusinessPageHeader", "@/components/recipe/RecipeList", "@/components/recipe/RecipeGrid", "@/components/recipe/RecipeForm", "@/components/recipe/RecipeJsonManager", "@/actions/recipe/actions", "@/lib/recipe/types"]
+exports :        ["RecipesView"]
+useBy :          ["@/app/business/workspaces/[workspaceId]/recipes/page.tsx"]
+
+userStories :    ["*en tant qu'utilisateur je veux basculer liste/grille, filtrer et importer/exporter mes recettes",
+                  "*en tant qu'utilisateur je veux un header cohérent avec le reste de l'app",
+                  "*en tant qu'utilisateur je veux que le dialog se ferme et que la liste se mette à jour après un import réussi"]
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
@@ -24,6 +47,7 @@ scriptChecked :  ✔true
 "use client";
 
 import { useMemo, useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Plus, Search, X, FileJson } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -36,6 +60,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { BusinessPageHeader } from "@/components/shared/BusinessPageHeader";
 import { RecipeList } from "@/components/recipe/RecipeList";
 import { RecipeGrid } from "@/components/recipe/RecipeGrid";
 import { RecipeForm } from "@/components/recipe/RecipeForm";
@@ -61,6 +86,7 @@ export function RecipesView({
   recipes,
   ingredients,
 }: RecipesViewProps) {
+  const router = useRouter();
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [searchInput, setSearchInput] = useState("");
   const [searchDebounced, setSearchDebounced] = useState("");
@@ -143,15 +169,76 @@ export function RecipesView({
   const hasFilters = searchInput.length > 0 || filterStatus !== "";
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold sm:text-2xl">Recettes</h1>
-          <p className="text-sm text-muted-foreground">
-            Workspace : {workspaceName}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-col">
+      <BusinessPageHeader
+        title="Recettes"
+        description={`Recettes du workspace « ${workspaceName} »`}
+        breadcrumb={[
+          { label: "Workspaces", href: "/business/workspaces" },
+          {
+            label: workspaceName,
+            href: `/business/workspaces/${workspaceId}`,
+          },
+          { label: "Recettes" },
+        ]}
+        actions={
+          <>
+            <Button
+              variant="outline"
+              onClick={() => setJsonOpen(true)}
+              className="h-11"
+            >
+              <FileJson className="mr-2 h-4 w-4" />
+              JSON
+            </Button>
+            <Button onClick={openCreate} className="h-11">
+              <Plus className="mr-2 h-4 w-4" />
+              Nouvelle recette
+            </Button>
+          </>
+        }
+      />
+
+      <div className="flex flex-col gap-4 p-4 sm:p-6">
+        {/* Barre de recherche + filtres + toggle mode */}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              inputMode="search"
+              placeholder="Rechercher une recette…"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              className="h-11 pl-9 pr-9"
+            />
+            {searchInput && (
+              <button
+                type="button"
+                onClick={() => setSearchInput("")}
+                aria-label="Effacer la recherche"
+                className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          <select
+            aria-label="Filtrer par statut"
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+            className="h-11 rounded-md border bg-background px-3 text-sm"
+          >
+            <option value="">Tous les statuts</option>
+            <option value="DRAFT">Brouillon</option>
+            <option value="PUBLISHED">Publiée</option>
+            <option value="ARCHIVED">Archivée</option>
+          </select>
+          {hasFilters && (
+            <Button variant="ghost" onClick={clearFilters} className="h-11">
+              Réinitialiser
+            </Button>
+          )}
           <div
             role="group"
             aria-label="Mode d'affichage"
@@ -182,97 +269,45 @@ export function RecipesView({
               Grille
             </button>
           </div>
-          <Button
-            variant="outline"
-            onClick={() => setJsonOpen(true)}
-            className="h-11"
-          >
-            <FileJson className="mr-2 h-4 w-4" />
-            JSON
-          </Button>
-          <Button onClick={openCreate} className="h-11">
-            <Plus className="mr-2 h-4 w-4" />
-            Nouvelle recette
-          </Button>
         </div>
-      </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            inputMode="search"
-            placeholder="Rechercher une recette…"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            className="h-11 pl-9 pr-9"
+        {recipes.length === 0 ? (
+          <div className="rounded-lg border border-dashed p-8 text-center">
+            <p className="mb-2 text-sm text-muted-foreground">
+              Aucune recette. Créez-en une pour commencer.
+            </p>
+            <Button onClick={openCreate} className="h-11">
+              <Plus className="mr-2 h-4 w-4" />
+              Créer une recette
+            </Button>
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="rounded-lg border border-dashed p-8 text-center">
+            <p className="mb-2 text-sm text-muted-foreground">
+              Aucun résultat pour ces filtres.
+            </p>
+            <Button variant="outline" onClick={clearFilters} className="h-11">
+              Réinitialiser les filtres
+            </Button>
+          </div>
+        ) : viewMode === "list" ? (
+          <RecipeList
+            workspaceId={workspaceId}
+            recipes={filtered}
+            onReorder={handleReorder}
+            onEdit={openEdit}
+            onDelete={openDelete}
           />
-          {searchInput && (
-            <button
-              type="button"
-              onClick={() => setSearchInput("")}
-              aria-label="Effacer la recherche"
-              className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md hover:bg-muted"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-        <select
-          aria-label="Filtrer par statut"
-          value={filterStatus}
-          onChange={(e) => setFilterStatus(e.target.value)}
-          className="h-11 rounded-md border bg-background px-3 text-sm"
-        >
-          <option value="">Tous les statuts</option>
-          <option value="DRAFT">Brouillon</option>
-          <option value="PUBLISHED">Publiée</option>
-          <option value="ARCHIVED">Archivée</option>
-        </select>
-        {hasFilters && (
-          <Button variant="ghost" onClick={clearFilters} className="h-11">
-            Réinitialiser
-          </Button>
+        ) : (
+          <RecipeGrid
+            workspaceId={workspaceId}
+            recipes={filtered}
+            onReorder={handleReorder}
+            onEdit={openEdit}
+            onDelete={openDelete}
+          />
         )}
       </div>
-
-      {recipes.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-8 text-center">
-          <p className="mb-2 text-sm text-muted-foreground">
-            Aucune recette. Créez-en une pour commencer.
-          </p>
-          <Button onClick={openCreate} className="h-11">
-            <Plus className="mr-2 h-4 w-4" />
-            Créer une recette
-          </Button>
-        </div>
-      ) : filtered.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-8 text-center">
-          <p className="mb-2 text-sm text-muted-foreground">
-            Aucun résultat pour ces filtres.
-          </p>
-          <Button variant="outline" onClick={clearFilters} className="h-11">
-            Réinitialiser les filtres
-          </Button>
-        </div>
-      ) : viewMode === "list" ? (
-        <RecipeList
-          workspaceId={workspaceId}
-          recipes={filtered}
-          onReorder={handleReorder}
-          onEdit={openEdit}
-          onDelete={openDelete}
-        />
-      ) : (
-        <RecipeGrid
-          workspaceId={workspaceId}
-          recipes={filtered}
-          onReorder={handleReorder}
-          onEdit={openEdit}
-          onDelete={openDelete}
-        />
-      )}
 
       <RecipeForm
         open={formOpen}
@@ -296,10 +331,8 @@ export function RecipesView({
           <RecipeJsonManager
             workspaceId={workspaceId}
             recipes={recipes}
-            onImported={() => {
-              // Le Server Action appelle déjà revalidatePath → la page
-              // Server Component sera re-rendue.
-            }}
+            onImported={() => router.refresh()}
+            onClose={() => setJsonOpen(false)}
           />
         </DialogContent>
       </Dialog>

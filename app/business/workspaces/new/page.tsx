@@ -1,5 +1,5 @@
 /*
-path :           app/(app)/business/workspaces/new/page.tsx
+path :           app/business/workspaces/new/page.tsx
 tag :            ["workspace", "page", "create", "server-component", "dynamic"]
 projectId :      <UltimateBaseApp>
 type :           page
@@ -10,7 +10,7 @@ role :           Page serveur de création d'un workspace. Vérifie la session,
 
                  ⚠️ Next 16.4.5 : `instant = false` seul ignoré → ajouter
                  `await connection()`.
-                 ⚠️ redirect("/login") — route group (auth) invisible.
+                 ⚠️ redirect("/auth/login") — route group (auth) invisible.
 
 flow :           connection() → getSession() → redirect("/login") si null →
                  rendu form.
@@ -40,7 +40,7 @@ export default async function NewWorkspacePage() {
   await connection();
 
   const session = await getSession();
-  if (!session) redirect("/login");
+  if (!session) redirect("/auth/login");
 
   return (
     <div className="mx-auto w-full max-w-2xl">

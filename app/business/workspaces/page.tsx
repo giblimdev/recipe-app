@@ -1,9 +1,9 @@
 /*
-path :           app/(app)/business/workspaces/page.tsx
+path :           app/business/workspaces/page.tsx
 tag :            ["workspace", "page", "list", "server-component", "dynamic"]
 projectId :      <UltimateBaseApp>
 type :           page
-generic :        false
+generic :        false  
 
 role :           Page serveur de la liste des workspaces de l'utilisateur
                  connecté. Dépend de la session (headers/cookies) → blocking
@@ -11,7 +11,7 @@ role :           Page serveur de la liste des workspaces de l'utilisateur
 
                  ⚠️ Next 16.4.5 : `instant = false` seul ignoré → on ajoute
                  `await connection()` avant getSession().
-                 ⚠️ redirect("/login") — le route group (auth) n'apparaît
+                 ⚠️ redirect("/auth/login") — le route group (auth) n'apparaît
                  pas dans l'URL. Pas "/auth/login".
 
 flow :           connection() → getSession() → redirect("/login") si null →

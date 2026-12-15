@@ -6,43 +6,25 @@ type :           component
 generic :        false
 
 role :           Gestionnaire JSON des allergènes (dans l'onglet 2 de
-                 FormAllergen). Export : charge tous les allergènes actuels et
-                 les affiche en JSON éditable dans JsonEditor (copier /
+                 FormAllergen). Export : charge tous les allergènes actuels
+                 et les affiche en JSON éditable dans JsonEditor (copier /
                  télécharger / import fichier intégrés). Import : l'utilisateur
-                 colle ou charge un JSON, la validation Zod (allergenJsonArraySchema)
-                 est appliquée en live → badge « JSON valide / invalide » +
-                 message d'erreur. Le bouton « Importer » est désactivé tant que
-                 le JSON est invalide. À l'import, appelle
-                 upsertAllergensFromJsonAction (transaction, incrémental,
-                 upsert par id) et affiche le résultat {created, updated,
-                 unchanged} dans un toast + un bandeau récap.
+                 colle ou charge un JSON, la validation Zod
+                 (allergenJsonArraySchema) est appliquée en live via useMemo
+                 (dérivée — PAS de useEffect + setState, cf. warning React 19
+                 "Calling setState synchronously within an effect") → badge
+                 « JSON valide / invalide » + message d'erreur. Le bouton
+                 « Importer » est désactivé tant que le JSON est invalide.
+                 À l'import, appelle upsertAllergensFromJsonAction
+                 (transaction, incrémental, upsert par id) et affiche le
+                 résultat {created, updated, unchanged} dans un toast.
 
-flow :           effect au montage → fetch getAllAllergens() ? Non : le
-                 parent a déjà les données ; on utilise une Server Action
-                 dédiée ? Non — pour éviter un round-trip inutile, on se
-                 contente de lire les allergènes via la prop `initialJson` si
-                 fournie. Sinon, l'utilisateur peut coller/uploader son propre
-                 JSON sans avoir besoin d'un export préalable. Pour l'export,
-                 on appelle getAllAllergens() via une action dédiée ? Pas
-                 disponible → on expose un bouton « Charger les allergènes »
-                 qui appelle exportAllergensAction (à ajouter). Pour rester
-                 V1 minimaliste : on lit les allergènes via une nouvelle
-                 Server Action exportAllergensAction() qui retourne la liste
-                 prête à afficher (id, name, description, displayOrder).
-                 Cette action est petite et ne nécessite pas de modif du
-                 service.
-
-                 NOTE : pour rester sous 900 lignes et éviter un nouveau
-                 fichier d'action, l'export utilise fetch côté client de
-                 l'action existante getAllAllergens via une Server Action
-                 exportAllergensAction exportée depuis le même fichier
-                 actions/allergen/actions.ts. Ajoute cette petite action
-                 (5 lignes) au fichier Partie 1.
-
-flow (final) :   JsonEditor (value/onChange) → validation locale via
-                 allergenJsonArraySchema.safeParse(JSON.parse(value)) →
-                 badge + erreur + bouton Importer → upsertAllergensFromJsonAction
-                 → toast + onImported().
+flow :           JsonEditor (value/onChange) → validation dérivée via useMemo
+                 (JSON.parse + allergenJsonArraySchema.safeParse) → badge +
+                 erreur + bouton Importer → upsertAllergensFromJsonAction →
+                 toast + onImported().
+                 Export : bouton "Charger les allergènes actuels" →
+                 exportAllergensAction() → remplit le JsonEditor.
 
 ecosystem :      Allergen = [
                    "@/actions/allergen/actions.ts",
@@ -81,7 +63,7 @@ scriptChecked :  ✔true
 "use client";
 // "use client" requis : state local JSON + validation live + import.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { JsonEditor } from "@/components/shared/JsonEditor";
 import { Button } from "@/components/ui/button";
@@ -102,33 +84,28 @@ type ParsedState =
 
 export function AllergenJsonManager({ onImported }: AllergenJsonManagerProps) {
   const [json, setJson] = useState<string>("");
-  const [parsed, setParsed] = useState<ParsedState>({ kind: "empty" });
   const [loadingExport, setLoadingExport] = useState(false);
   const [importing, setImporting] = useState(false);
 
-  // Validation live : parse JSON puis Zod.
-  useEffect(() => {
-    if (!json.trim()) {
-      setParsed({ kind: "empty" });
-      return;
-    }
+  // Validation dérivée via useMemo — pas de useEffect + setState
+  // (évite le warning React 19 "Calling setState synchronously within an effect").
+  const parsed = useMemo<ParsedState>(() => {
+    if (!json.trim()) return { kind: "empty" };
     let raw: unknown;
     try {
       raw = JSON.parse(json);
     } catch {
-      setParsed({ kind: "invalid", message: "JSON invalide (syntaxe)" });
-      return;
+      return { kind: "invalid", message: "JSON invalide (syntaxe)" };
     }
     const result = allergenJsonArraySchema.safeParse(raw);
     if (!result.success) {
       const first = result.error.issues[0];
-      setParsed({
+      return {
         kind: "invalid",
         message: first?.message ?? "Structure JSON invalide",
-      });
-      return;
+      };
     }
-    setParsed({ kind: "valid", count: result.data.length });
+    return { kind: "valid", count: result.data.length };
   }, [json]);
 
   const handleLoadCurrent = useCallback(async () => {
@@ -205,7 +182,10 @@ export function AllergenJsonManager({ onImported }: AllergenJsonManagerProps) {
             </span>
           )}
           {parsed.kind === "valid" && (
-            <span className="text-emerald-600 dark:text-emerald-400" role="status">
+            <span
+              className="text-emerald-600 dark:text-emerald-400"
+              role="status"
+            >
               JSON valide · {parsed.count} élément{parsed.count > 1 ? "s" : ""}
             </span>
           )}

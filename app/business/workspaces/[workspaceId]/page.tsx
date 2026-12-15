@@ -15,7 +15,7 @@ role :           Page serveur de la fiche détaillée d'un workspace. Charge la
                  `await connection()` avant getSession() et await params.
                  ⚠️ redirect("/login") — route group (auth) invisible.
 
-flow :           connection() → getSession() → redirect("/login") si null →
+flow :           connection() → getSession() → redirect("/authlogin") si null →
                  await params → getWorkspaceForUser → notFound() si null →
                  <WorkspaceDetailView />.
 
@@ -48,11 +48,11 @@ export default async function WorkspaceDetailPage({
   await connection();
 
   const session = await getSession();
-  if (!session) redirect("/login");
+  if (!session) redirect("/auth/login");
 
   const { workspaceId } = await params;
   const workspace = await getWorkspaceForUser(workspaceId, session.user.id);
   if (!workspace) notFound();
 
   return <WorkspaceDetailView workspace={workspace} />;
-}
+} 

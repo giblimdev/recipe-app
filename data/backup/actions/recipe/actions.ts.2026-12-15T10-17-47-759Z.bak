@@ -1,0 +1,367 @@
+/*
+path :           actions/recipe/actions.ts
+tag :            ["recipe", "actions", "server-action", "json-import", "export", "reference", "ai"]
+projectId :      <UltimateBaseApp>
+type :           action
+generic :        false
+
+role :           6 Server Actions pour Recipe (scopées workspace).
+                 - createRecipeAction(workspaceId, input)
+                 - updateRecipeAction(id, workspaceId, input)
+                 - deleteRecipeAction(id, workspaceId)
+                 - reorderRecipesAction(workspaceId, items)
+                 - importRecipesFromJsonAction(workspaceId, json) →
+                   ImportRecipeResult (avec missingIngredients fusion IA + détectés)
+                 - exportRecipeReferencesAction(workspaceId) →
+                   { instructions (très détaillé), ingredients, units,
+                     existingCategories, sampleResponse } à fournir à une IA.
+                   L'IA génère un JSON valide et peut signaler proactivement
+                   des ingrédients manquants dans `missingIngredients[]`.
+
+flow :           client → action → service → revalidatePath → ActionResult.
+
+ecosystem :      Recipe = [...]
+relatedFiles :   ["@/lib/recipe/service.ts", "@/lib/recipe/json-import.ts", "@/lib/recipe/queries.ts", "@/lib/recipe/schemas.ts", "@/lib/errors/to-action-result.ts", "@/lib/errors/action-error.ts", "@/lib/auth/session.ts"]
+imports :        ["next/cache", "@/lib/errors/to-action-result", "@/lib/errors/action-error", "@/lib/auth/session", "@/lib/recipe/service", "@/lib/recipe/json-import", "@/lib/recipe/queries", "@/lib/recipe/schemas", "@/lib/types/action-result", "@/lib/recipe/types"]
+exports :        ["createRecipeAction", "updateRecipeAction", "deleteRecipeAction", "reorderRecipesAction", "importRecipesFromJsonAction", "exportRecipeReferencesAction"]
+useBy :          ["@/components/recipe/RecipeForm.tsx", "@/components/recipe/RecipesView.tsx", "@/components/recipe/RecipeJsonManager.tsx"]
+
+userStories :    ["*en tant qu'utilisateur je veux CRUD mes recettes",
+                  "*en tant qu'utilisateur je veux importer des recettes via JSON",
+                  "*en tant qu'IA je veux des instructions précises pour générer un JSON valide",
+                  "*en tant qu'IA je veux pouvoir signaler les ingrédients manquants proactivement"]
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
+scriptChecked :  ✔true
+*/
+
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { toActionResult } from "@/lib/errors/to-action-result";
+import { ActionError } from "@/lib/errors/action-error";
+import { getSession } from "@/lib/auth/session";
+import {
+  createRecipe,
+  updateRecipe,
+  deleteRecipe,
+  reorderRecipes,
+} from "@/lib/recipe/service";
+import { importRecipesBatch } from "@/lib/recipe/json-import";
+import {
+  getWorkspaceIngredientsForRecipe,
+  getRecipesByWorkspace,
+} from "@/lib/recipe/queries";
+import {
+  createRecipeSchema,
+  reorderRecipesSchema,
+  UNIT_VALUES,
+  DIFFICULTY_VALUES,
+  STATUS_VALUES,
+} from "@/lib/recipe/schemas";
+import type { ActionResult } from "@/lib/types/action-result";
+import type {
+  ImportRecipeResult,
+  RecipeRow,
+} from "@/lib/recipe/types";
+
+const listPath = (workspaceId: string) =>
+  `/business/workspaces/${workspaceId}/recipes`;
+const detailPath = (workspaceId: string, recipeId: string) =>
+  `${listPath(workspaceId)}/${recipeId}`;
+
+export async function createRecipeAction(
+  workspaceId: string,
+  input: unknown,
+): Promise<ActionResult<RecipeRow>> {
+  return toActionResult(async () => {
+    const session = await getSession();
+    if (!session) throw ActionError.unauthorized();
+
+    const parsed = createRecipeSchema.safeParse(input);
+    if (!parsed.success) {
+      throw ActionError.invalidData(
+        "Données invalides.",
+        parsed.error.flatten().fieldErrors,
+      );
+    }
+
+    const created = await createRecipe(workspaceId, parsed.data);
+    revalidatePath(listPath(workspaceId));
+    return created;
+  });
+}
+
+export async function updateRecipeAction(
+  recipeId: string,
+  workspaceId: string,
+  input: unknown,
+): Promise<ActionResult<RecipeRow>> {
+  return toActionResult(async () => {
+    const session = await getSession();
+    if (!session) throw ActionError.unauthorized();
+
+    const parsed = createRecipeSchema.safeParse(input);
+    if (!parsed.success) {
+      throw ActionError.invalidData(
+        "Données invalides.",
+        parsed.error.flatten().fieldErrors,
+      );
+    }
+
+    const updated = await updateRecipe(recipeId, workspaceId, parsed.data);
+    revalidatePath(listPath(workspaceId));
+    revalidatePath(detailPath(workspaceId, recipeId));
+    return updated;
+  });
+}
+
+export async function deleteRecipeAction(
+  recipeId: string,
+  workspaceId: string,
+): Promise<ActionResult<void>> {
+  return toActionResult(async () => {
+    const session = await getSession();
+    if (!session) throw ActionError.unauthorized();
+
+    await deleteRecipe(recipeId, workspaceId);
+    revalidatePath(listPath(workspaceId));
+  });
+}
+
+export async function reorderRecipesAction(
+  workspaceId: string,
+  items: { id: string; displayOrder: number }[],
+): Promise<ActionResult<void>> {
+  return toActionResult(async () => {
+    const session = await getSession();
+    if (!session) throw ActionError.unauthorized();
+
+    const parsed = reorderRecipesSchema.safeParse(items);
+    if (!parsed.success) {
+      throw ActionError.invalidData("Ordre invalide.");
+    }
+
+    await reorderRecipes(workspaceId, parsed.data);
+    revalidatePath(listPath(workspaceId));
+  });
+}
+
+/**
+ * Import batch de recettes. Retourne un résultat détaillé incluant
+ * missingIngredients (fusion des manquants détectés + ceux fournis
+ * proactivement par l'IA).
+ */
+export async function importRecipesFromJsonAction(
+  workspaceId: string,
+  json: unknown,
+): Promise<ActionResult<ImportRecipeResult>> {
+  return toActionResult(async () => {
+    const session = await getSession();
+    if (!session) throw ActionError.unauthorized();
+
+    const result = await importRecipesBatch(workspaceId, json);
+    revalidatePath(listPath(workspaceId));
+    return result;
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Référentiel IA — instructions ultra-précises                        */
+/* ------------------------------------------------------------------ */
+
+const RECIPE_AI_INSTRUCTIONS = `INSTRUCTIONS POUR GÉNÉRER UN JSON VALIDE DE RECETTES
+
+═══════════════════════════════════════════════════════════════════════
+FORMAT DE RÉPONSE
+═══════════════════════════════════════════════════════════════════════
+Retourne UNIQUEMENT du JSON valide (pas de markdown, pas de texte autour).
+Deux formats acceptés :
+  1) Un tableau de recettes :     [ {...}, {...} ]
+  2) Un objet batch (recommandé) : { "recipes": [...], "missingIngredients": [...] }
+
+Utilise TOUJOURS le format #2 si tu as des ingrédients manquants à signaler.
+
+═══════════════════════════════════════════════════════════════════════
+CHAMPS D'UNE RECETTE (objet dans "recipes[]")
+═══════════════════════════════════════════════════════════════════════
+OBLIGATOIRES :
+  • title (string, 1-255 chars) — titre affiché
+  • slug  (string, format kebab-case a-z0-9-, 1-255 chars, UNIQUE par workspace)
+  • ingredients (array, peut être vide [])
+  • steps (array, peut être vide [])
+
+OPTIONNELS (omettre plutôt que mettre "" ou null sauf indication) :
+  • id (string) — UNIQUEMENT pour mettre à jour une recette existante
+  • description (string, ≤ 2000 chars)
+  • category (string, ≤ 100 chars, ex: "Plat principal")
+  • cuisine (string, ≤ 100 chars, ex: "Française")
+  • difficulty : "EASY" | "MEDIUM" | "HARD"  (défaut: "MEDIUM")
+  • status : "DRAFT" | "PUBLISHED" | "ARCHIVED"  (défaut: "DRAFT")
+  • RecipeCategories (array de strings) — noms libres, voir "existingCategories"
+  • servings (entier ≥ 1, ou null)
+  • yieldQuantity (number ≥ 0, ou null)
+  • yieldUnit : une valeur de "units" (ou null)
+  • prepMinutes (entier ≥ 0, ou null)
+  • cookMinutes (entier ≥ 0, ou null)
+
+═══════════════════════════════════════════════════════════════════════
+CHAMPS D'UN INGRÉDIENT (objet dans "ingredients[]" d'une recette)
+═══════════════════════════════════════════════════════════════════════
+  • name (string, OBLIGATOIRE, 1-255 chars) — nom affiché dans la recette
+  • ingredientId (string, optionnel) — utilise un ID de "ingredients[]" du référentiel
+  • quantity (number ≥ 0, ou null)
+  • unit : une valeur de "units" (ou null)
+  • description (string, optionnel)
+
+RÈGLE DE RÉSOLUTION :
+  Le backend essaie D'ABORD ingredientId, PUIS name (insensible à la casse).
+  → Utilise name EXACTEMENT tel qu'il apparaît dans "ingredients[]" du référentiel.
+  → Tu peux fournir ingredientId seul, name seul, ou les deux.
+
+═══════════════════════════════════════════════════════════════════════
+CHAMPS D'UNE ÉTAPE (objet dans "steps[]" d'une recette)
+═══════════════════════════════════════════════════════════════════════
+  • instruction (string, OBLIGATOIRE, 1-2000 chars)
+  • durationMin (entier ≥ 0, optionnel)
+
+═══════════════════════════════════════════════════════════════════════
+⚠️  INGRÉDIENTS MANQUANTS — RÈGLE CRUCIALE
+═══════════════════════════════════════════════════════════════════════
+Si une recette nécessite un ingrédient qui n'est PAS dans la liste
+"ingredients[]" fournie ci-dessous :
+
+  ❌ Ne genere pas le json des recette NE LE METS PAS dans "ingredients[]" de la recette.
+     (Sinon la recette sera rejetée car l'ingrédient ne peut pas être lié.)
+
+  ✅  ar repond par  "missingIngredients[]" en haut du batch :
+     {
+       "recipes": [...],
+       "missingIngredients": [
+         { "name": "Poule fermière", "defaultUnit": "KG", "reason": "Poule au pot" }
+       ]
+     }
+
+Champs de "missingIngredients[]" :
+  • name (string, OBLIGATOIRE) — nom exact de l'ingrédient à créer
+  • defaultUnit (optionnel) — une valeur de "units"
+  • reason (string, optionnel, ≤ 500 chars) — pourquoi (ex: "Recette X")
+
+L'utilisateur verra ce message, cliquera sur "Copier le JSON", créera les
+ingrédients dans l'onglet Ingrédients, PUIS relancera l'import des recettes.
+
+═══════════════════════════════════════════════════════════════════════
+RÈGLES DE VALIDATION (le backend rejettera si non respecté)
+═══════════════════════════════════════════════════════════════════════
+1. slug : lowercase, chiffres, tirets seulement. Ex: "poule-au-pot".
+2. difficulty et status : valeurs EN MAJUSCULES uniquement (voir listes ci-dessus).
+3. units : valeurs EN MAJUSCULES uniquement (voir liste "units" ci-dessous).
+4. quantity, servings, prepMinutes, cookMinutes, yieldQuantity, durationMin :
+   nombres (pas de string "10").
+5. RecipeCategories : tableau de strings, PAS une string unique.
+
+═══════════════════════════════════════════════════════════════════════
+EXEMPLE COMPLET (voir "sampleResponse" ci-dessous pour un exemple concret)
+═══════════════════════════════════════════════════════════════════════`;
+
+/**
+ * Référentiel pour IA : liste des ingrédients du workspace + unités +
+ * catégories recette existantes + exemples + instructions ultra-précises.
+ * À copier et donner à une IA pour qu'elle génère un JSON de recettes
+ * valide, incluant éventuellement des ingrédients manquants.
+ */
+export async function exportRecipeReferencesAction(
+  workspaceId: string,
+): Promise<
+  ActionResult<{
+    instructions: string;
+    ingredients: { id: string; name: string; defaultUnit: string | null }[];
+    units: readonly string[];
+    difficulties: readonly string[];
+    statuses: readonly string[];
+    existingCategories: string[];
+    sampleResponse: {
+      recipes: Record<string, unknown>[];
+      missingIngredients: Record<string, unknown>[];
+    };
+  }>
+> {
+  return toActionResult(async () => {
+    const session = await getSession();
+    if (!session) throw ActionError.unauthorized();
+
+    const [ingredientsRef, recipes] = await Promise.all([
+      getWorkspaceIngredientsForRecipe(workspaceId),
+      getRecipesByWorkspace(workspaceId),
+    ]);
+
+    // Catégories recette déjà utilisées
+    const catSet = new Set<string>();
+    for (const r of recipes) {
+      for (const c of r.RecipeCategories) catSet.add(c);
+    }
+    const existingCategories = Array.from(catSet).sort((a, b) =>
+      a.localeCompare(b, "fr"),
+    );
+
+    const firstIngredient = ingredientsRef[0];
+
+    return {
+      instructions: RECIPE_AI_INSTRUCTIONS,
+      ingredients: ingredientsRef.map((i) => ({
+        id: i.id,
+        name: i.name,
+        defaultUnit: i.defaultUnit,
+      })),
+      units: UNIT_VALUES,
+      difficulties: DIFFICULTY_VALUES,
+      statuses: STATUS_VALUES,
+      existingCategories,
+      sampleResponse: {
+        recipes: [
+          {
+            title: "Exemple de recette",
+            slug: "exemple-de-recette",
+            description: "Description courte de la recette",
+            category: "Plat principal",
+            cuisine: "Française",
+            difficulty: "EASY",
+            status: "DRAFT",
+            RecipeCategories: ["Plats principaux"],
+            servings: 4,
+            yieldQuantity: null,
+            yieldUnit: null,
+            prepMinutes: 15,
+            cookMinutes: 30,
+            ingredients: [
+              {
+                name:
+                  firstIngredient?.name ?? "Nom d'ingrédient existant",
+                ingredientId: firstIngredient?.id ?? "id-existant",
+                quantity: 100,
+                unit: "G",
+              },
+              {
+                name: "Autre ingrédient existant",
+                quantity: 2,
+                unit: "PIECE",
+              },
+            ],
+            steps: [
+              { instruction: "Faire ceci…", durationMin: 5 },
+              { instruction: "Puis cela…", durationMin: 10 },
+            ],
+          },
+        ],
+        missingIngredients: [
+          {
+            name: "Ingrédient manquant à créer",
+            defaultUnit: "KG",
+            reason: "Exemple de recette nécessite cet ingrédient",
+          },
+        ],
+      },
+    };
+  });
+}

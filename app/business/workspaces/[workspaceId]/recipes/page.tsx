@@ -31,13 +31,13 @@ export const instant = false;
 
 export default async function RecipesPage({
   params,
-}: {
+}: { 
   params: Promise<{ workspaceId: string }>;
 }) {
   await connection();
-
+ 
   const session = await getSession();
-  if (!session) redirect("/login");
+  if (!session) redirect("/auth/login");
 
   const { workspaceId } = await params;
   const workspace = await getWorkspaceForUser(workspaceId, session.user.id);

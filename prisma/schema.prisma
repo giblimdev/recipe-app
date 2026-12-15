@@ -576,7 +576,7 @@ model MenuSection {
   @@index([menuId, displayOrder])
   @@map("menu_section")
 }
-
+ 
 model MenuItem {
   id           String  @id @default(cuid())
   workspaceId  String

@@ -1,12 +1,13 @@
 /*
 path :           components/team/TeamCard.tsx
-tag :            ["team", "card", "client"]
+tag :            ["team", "card", "client", "accent", "amber"]
 projectId :      <UltimateBaseApp>
 type :           component
 generic :        false
 
 role :           Carte compacte d'une Team : nom, description, statut badge,
-                 count menus, actions.
+                 count menus, actions. Surface colorée via CardSurface
+                 tone="amber" (aligné sur WorkspaceDetailView → Établissements).
 
 userStories :    ["*en tant qu'utilisateur je veux voir une carte compacte d'un établissement"]
 status :         wip
@@ -21,6 +22,7 @@ import Link from "next/link";
 import { Pencil, Trash2, ExternalLink, UtensilsCrossed } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { CardSurface } from "@/components/shared/AccentCard";
 import type { TeamRow } from "@/lib/team/types";
 
 export type TeamCardProps = {
@@ -32,7 +34,7 @@ export type TeamCardProps = {
 
 export function TeamCard({ workspaceId, team, onEdit, onDelete }: TeamCardProps) {
   return (
-    <div className="flex h-full flex-col gap-3 rounded-lg border p-4">
+    <CardSurface tone="amber" className="flex h-full flex-col gap-3 p-4">
       <div>
         <div className="flex items-start justify-between gap-2">
           <span className="truncate font-medium">{team.name}</span>
@@ -86,6 +88,6 @@ export function TeamCard({ workspaceId, team, onEdit, onDelete }: TeamCardProps)
           <Trash2 className="h-4 w-4" />
         </Button>
       </div>
-    </div>
+    </CardSurface>
   );
 }

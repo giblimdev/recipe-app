@@ -12,7 +12,7 @@ userStories :    ["*en tant qu'utilisateur je veux exporter mes recettes en JSON
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
-scriptChecked :  ✔true
+scriptChecked :  ✔true  
 */
 
 import type { RecipeJsonRow, RecipeRow } from "@/lib/recipe/types";

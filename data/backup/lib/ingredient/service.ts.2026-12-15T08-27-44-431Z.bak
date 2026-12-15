@@ -1,0 +1,443 @@
+/*
+path :           lib/ingredient/service.ts
+tag :            ["ingredient", "service", "transaction", "helper", "json-import", "batch"]
+projectId :      <UltimateBaseApp>
+type :           helper
+generic :        false
+
+role :           Logique métier Ingredient (strictement scopée workspace).
+                 - createIngredient / updateIngredient / deleteIngredient /
+                   reorderIngredients (inchangés)
+                 - upsertIngredientsFromJson : résout categoryNames /
+                   allergenNames → IDs (lookup insensible à la casse,
+                   erreur claire si nom inconnu), union avec IDs. Match
+                   upsert par id puis par name. Retourne
+                   { created, updated, unchanged }.
+                 - importIngredientsBatch (NOUVEAU) : orchestre dans l'ordre :
+                   1) upsertAllergensFromJson (global) si fourni
+                   2) upsertIngredientCategoriesFromJson (global) si fourni
+                   3) upsertIngredientsFromJson (workspace) si fourni
+                   Le batch n'est PAS atomique inter-sections : si allergènes
+                   réussit mais ingrédients échoue, les allergènes restent
+                   créés (idempotent → relance OK).
+
+                 ⚠️ defaultUnit : input.defaultUnit typé `string | null`,
+                 Prisma attend `Unit`. Cast `as Unit | null`.
+
+                 ⚠️ CRITIQUE — import dynamique de @/lib/db dans getPrisma()
+                 pour éviter le randomBytes de PrismaNeon au module load.
+
+flow :           appelé uniquement par actions/ingredient/actions.ts.
+
+ecosystem :      Ingredient = [...]
+relatedFiles :   ["@/lib/ingredient/types.ts", "@/lib/ingredient/schemas.ts", "@/lib/allergen/service.ts", "@/lib/ingredient-category/json-import.ts", "@/lib/errors/action-error.ts", "@/lib/db.ts"]
+imports :        ["@/lib/errors/action-error", "@/lib/ingredient/types", "@/lib/ingredient/schemas", "@/lib/allergen/service", "@/lib/ingredient-category/json-import", "@/lib/generated/prisma/client"]
+exports :        ["createIngredient", "updateIngredient", "deleteIngredient", "reorderIngredients", "upsertIngredientsFromJson", "importIngredientsBatch"]
+useBy :          ["@/actions/ingredient/actions.ts"]
+
+userStories :    ["*en tant qu'utilisateur je veux un service qui garantit l'isolation workspace",
+                  "*en tant qu'utilisateur je veux importer plusieurs ingrédients en masse",
+                  "*en tant qu'IA je veux générer un JSON avec des noms plutôt que des UUIDs",
+                  "*en tant qu'utilisateur je veux importer allergènes + catégories + ingrédients en un seul batch"]
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
+scriptChecked :  ✔true
+*/
+
+import type { Unit } from "@/lib/generated/prisma/client";
+import { ActionError } from "@/lib/errors/action-error";
+import type {
+  CreateIngredientInput,
+  IngredientBatchImportResult,
+  IngredientImportResult,
+  IngredientRow,
+  UpdateIngredientInput,
+} from "@/lib/ingredient/types";
+import type {
+  IngredientBatchImport,
+  IngredientImportRow,
+} from "@/lib/ingredient/schemas";
+import { upsertAllergensFromJson } from "@/lib/allergen/service";
+import { upsertIngredientCategoriesFromJson } from "@/lib/ingredient-category/json-import";
+
+// Helper : charge le client Prisma dynamiquement.
+async function getPrisma() {
+  const { prisma } = await import("@/lib/db");
+  return prisma;
+}
+
+/* ------------------------------------------------------------------ */
+/* CRUD existant (inchangé)                                            */
+/* ------------------------------------------------------------------ */
+
+export async function createIngredient(
+  workspaceId: string,
+  input: CreateIngredientInput,
+): Promise<IngredientRow> {
+  const prisma = await getPrisma();
+
+  const maxOrder = await prisma.ingredient.aggregate({
+    where: { workspaceId },
+    _max: { displayOrder: true },
+  });
+  const nextOrder = (maxOrder._max.displayOrder ?? -1) + 1;
+
+  const created = await prisma.ingredient.create({
+    data: {
+      workspaceId,
+      name: input.name,
+      description: input.description?.trim() || null,
+      defaultUnit: (input.defaultUnit ?? null) as Unit | null,
+      unitPrice: input.unitPrice,
+      displayOrder: nextOrder,
+      allergens: {
+        connect: input.allergenIds.map((id) => ({ id })),
+      },
+      ingredientCategories: {
+        connect: input.categoryIds.map((id) => ({ id })),
+      },
+    },
+    include: {
+      allergens: { select: { id: true, name: true } },
+      ingredientCategories: { select: { id: true, name: true } },
+    },
+  });
+
+  return {
+    id: created.id,
+    workspaceId,
+    name: created.name,
+    description: created.description,
+    imageUrl: created.imageUrl,
+    displayOrder: created.displayOrder,
+    defaultUnit: created.defaultUnit,
+    unitPrice: created.unitPrice.toString(),
+    createdAt: created.createdAt,
+    updatedAt: created.updatedAt,
+    allergens: created.allergens,
+    categories: created.ingredientCategories,
+  };
+}
+
+export async function updateIngredient(
+  id: string,
+  workspaceId: string,
+  input: UpdateIngredientInput,
+): Promise<IngredientRow> {
+  const prisma = await getPrisma();
+
+  const existing = await prisma.ingredient.findUnique({
+    where: { id },
+    select: { workspaceId: true },
+  });
+  if (!existing) throw ActionError.notFound("Ingrédient introuvable.");
+  if (existing.workspaceId !== workspaceId) {
+    throw ActionError.crossWorkspace(
+      "Cet ingrédient appartient à un autre workspace.",
+    );
+  }
+
+  const updated = await prisma.ingredient.update({
+    where: { id },
+    data: {
+      name: input.name,
+      description: input.description?.trim() || null,
+      defaultUnit: (input.defaultUnit ?? null) as Unit | null,
+      unitPrice: input.unitPrice,
+      allergens: { set: input.allergenIds.map((id) => ({ id })) },
+      ingredientCategories: {
+        set: input.categoryIds.map((id) => ({ id })),
+      },
+    },
+    include: {
+      allergens: { select: { id: true, name: true } },
+      ingredientCategories: { select: { id: true, name: true } },
+    },
+  });
+
+  return {
+    id: updated.id,
+    workspaceId,
+    name: updated.name,
+    description: updated.description,
+    imageUrl: updated.imageUrl,
+    displayOrder: updated.displayOrder,
+    defaultUnit: updated.defaultUnit,
+    unitPrice: updated.unitPrice.toString(),
+    createdAt: updated.createdAt,
+    updatedAt: updated.updatedAt,
+    allergens: updated.allergens,
+    categories: updated.ingredientCategories,
+  };
+}
+
+export async function deleteIngredient(
+  id: string,
+  workspaceId: string,
+): Promise<void> {
+  const prisma = await getPrisma();
+
+  const existing = await prisma.ingredient.findUnique({
+    where: { id },
+    select: { workspaceId: true },
+  });
+  if (!existing) throw ActionError.notFound("Ingrédient introuvable.");
+  if (existing.workspaceId !== workspaceId) {
+    throw ActionError.crossWorkspace(
+      "Cet ingrédient appartient à un autre workspace.",
+    );
+  }
+
+  await prisma.ingredient.delete({ where: { id } });
+}
+
+export async function reorderIngredients(
+  workspaceId: string,
+  items: { id: string; displayOrder: number }[],
+): Promise<void> {
+  const prisma = await getPrisma();
+
+  const ids = items.map((i) => i.id);
+  const owned = await prisma.ingredient.count({
+    where: { id: { in: ids }, workspaceId },
+  });
+  if (owned !== ids.length) {
+    throw ActionError.crossWorkspace(
+      "Un ou plusieurs ingrédients n'appartiennent pas à ce workspace.",
+    );
+  }
+
+  await prisma.$transaction(
+    items.map((item) =>
+      prisma.ingredient.update({
+        where: { id: item.id },
+        data: { displayOrder: item.displayOrder },
+      }),
+    ),
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Import JSON en masse — résolution des noms                          */
+/* ------------------------------------------------------------------ */
+
+type TxClient = Awaited<ReturnType<typeof getPrisma>>;
+
+/**
+ * Résout un ensemble de noms (case-insensitive) vers des IDs dans une table
+ * de référentiel (IngredientCategory ou Allergen). Ajoute les IDs trouvés à
+ * l'ensemble `outIds` (union dédupliquée). Lève une ActionError si un nom
+ * est inconnu, avec la liste des valeurs acceptées.
+ */
+async function resolveNamesToIds(
+  tx: TxClient,
+  kind: "catégorie" | "allergène",
+  model: "ingredientCategory" | "allergen",
+  names: string[],
+  outIds: Set<string>,
+): Promise<void> {
+  if (names.length === 0) return;
+
+  // Charge tout (les référentiels sont petits < 200) pour un lookup
+  // insensible à la casse sans dépendre d'un mode de collation Prisma.
+  const all: { id: string; name: string }[] =
+    model === "ingredientCategory"
+      ? await tx.ingredientCategory.findMany({
+          select: { id: true, name: true },
+        })
+      : await tx.allergen.findMany({
+          select: { id: true, name: true },
+        });
+
+  const byLower = new Map(all.map((r) => [r.name.toLowerCase(), r]));
+  const unknown: string[] = [];
+
+  for (const raw of names) {
+    const match = byLower.get(raw.toLowerCase());
+    if (!match) {
+      unknown.push(raw);
+    } else {
+      outIds.add(match.id);
+    }
+  }
+
+  if (unknown.length > 0) {
+    const available = all
+      .map((r) => r.name)
+      .sort((a, b) => a.localeCompare(b, "fr"))
+      .join(", ");
+    throw ActionError.invalidData(
+      `${kind.charAt(0).toUpperCase() + kind.slice(1)} inconnue(s) : ${unknown.join(", ")}. ` +
+        `Valeurs acceptées : ${available || "(aucune)"}`,
+    );
+  }
+}
+
+/**
+ * Import transactionnel de plusieurs ingrédients.
+ * Résolution :
+ *   - catégories = union(categoryIds, resolve(categoryNames))
+ *   - allergènes = union(allergenIds, resolve(allergenNames))
+ * Match upsert :
+ *   - id fourni + trouvé dans le workspace → update
+ *   - sinon name trouvé dans le workspace → update
+ *   - sinon → create (displayOrder = max+1 incrémental)
+ * Champs identiques → unchanged (skip DB).
+ * Transactionnel : si une ligne échoue, tout rollback.
+ */
+export async function upsertIngredientsFromJson(
+  workspaceId: string,
+  rows: IngredientImportRow[],
+): Promise<IngredientImportResult> {
+  const prisma = await getPrisma();
+
+  // 1. Charger tous les ingrédients du workspace avec leurs relations
+  const existing = await prisma.ingredient.findMany({
+    where: { workspaceId },
+    include: {
+      allergens: { select: { id: true } },
+      ingredientCategories: { select: { id: true } },
+    },
+  });
+  const byId = new Map(existing.map((i) => [i.id, i]));
+  const byName = new Map(existing.map((i) => [i.name, i]));
+
+  // 2. Prochain displayOrder (pour les créations)
+  const maxOrder = await prisma.ingredient.aggregate({
+    where: { workspaceId },
+    _max: { displayOrder: true },
+  });
+  let nextOrder = (maxOrder._max.displayOrder ?? -1) + 1;
+
+  let created = 0;
+  let updated = 0;
+  let unchanged = 0;
+
+  // 3. Traitement transactionnel
+  await prisma.$transaction(async (tx) => {
+    for (const row of rows) {
+      // 3a. Résoudre les référentiels (IDs + noms)
+      const categoryIds = new Set<string>(row.categoryIds ?? []);
+      await resolveNamesToIds(
+        tx as unknown as TxClient,
+        "catégorie",
+        "ingredientCategory",
+        row.categoryNames ?? [],
+        categoryIds,
+      );
+
+      const allergenIds = new Set<string>(row.allergenIds ?? []);
+      await resolveNamesToIds(
+        tx as unknown as TxClient,
+        "allergène",
+        "allergen",
+        row.allergenNames ?? [],
+        allergenIds,
+      );
+
+      const finalCategoryIds = Array.from(categoryIds);
+      const finalAllergenIds = Array.from(allergenIds);
+
+      const defaultUnit = (row.defaultUnit ?? null) as Unit | null;
+      const description = row.description?.trim() || null;
+
+      // 3b. Chercher l'existant : id fourni → lookup par id, sinon par name
+      const existingRow =
+        (row.id ? byId.get(row.id) : undefined) ?? byName.get(row.name);
+
+      if (existingRow) {
+        const sameName = existingRow.name === row.name;
+        const sameDesc = (existingRow.description ?? null) === description;
+        const samePrice = Number(existingRow.unitPrice) === row.unitPrice;
+        const sameUnit = existingRow.defaultUnit === defaultUnit;
+        const sameCategories =
+          existingRow.ingredientCategories.length ===
+            finalCategoryIds.length &&
+          existingRow.ingredientCategories.every((c) =>
+            finalCategoryIds.includes(c.id),
+          );
+        const sameAllergens =
+          existingRow.allergens.length === finalAllergenIds.length &&
+          existingRow.allergens.every((a) =>
+            finalAllergenIds.includes(a.id),
+          );
+
+        if (
+          sameName &&
+          sameDesc &&
+          samePrice &&
+          sameUnit &&
+          sameCategories &&
+          sameAllergens
+        ) {
+          unchanged++;
+          continue;
+        }
+
+        await tx.ingredient.update({
+          where: { id: existingRow.id },
+          data: {
+            name: row.name,
+            description,
+            unitPrice: row.unitPrice,
+            defaultUnit,
+            allergens: { set: finalAllergenIds.map((id) => ({ id })) },
+            ingredientCategories: {
+              set: finalCategoryIds.map((id) => ({ id })),
+            },
+          },
+        });
+        updated++;
+      } else {
+        await tx.ingredient.create({
+          data: {
+            workspaceId,
+            name: row.name,
+            description,
+            unitPrice: row.unitPrice,
+            defaultUnit,
+            displayOrder: nextOrder++,
+            allergens: { connect: finalAllergenIds.map((id) => ({ id })) },
+            ingredientCategories: {
+              connect: finalCategoryIds.map((id) => ({ id })),
+            },
+          },
+        });
+        created++;
+      }
+    }
+  });
+
+  return { created, updated, unchanged };
+}
+
+/* ------------------------------------------------------------------ */
+/* Batch orchestrateur — allergènes → catégories → ingrédients         */
+/* ------------------------------------------------------------------ */
+
+export async function importIngredientsBatch(
+  workspaceId: string,
+  batch: IngredientBatchImport,
+): Promise<IngredientBatchImportResult> {
+  const result: IngredientBatchImportResult = {};
+
+  if (batch.allergens && batch.allergens.length > 0) {
+    result.allergens = await upsertAllergensFromJson(batch.allergens);
+  }
+
+  if (batch.categories && batch.categories.length > 0) {
+    result.categories = await upsertIngredientCategoriesFromJson(
+      batch.categories,
+    );
+  }
+
+  if (batch.ingredients && batch.ingredients.length > 0) {
+    result.ingredients = await upsertIngredientsFromJson(
+      workspaceId,
+      batch.ingredients,
+    );
+  }
+
+  return result;
+}

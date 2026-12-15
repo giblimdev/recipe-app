@@ -1,12 +1,13 @@
 /*
 path :           components/menu/MenuCard.tsx
-tag :            ["menu", "card", "client"]
+tag :            ["menu", "card", "client", "accent", "violet"]
 projectId :      <UltimateBaseApp>
 type :           component
 generic :        false
 
 role :           Carte compacte d'un Menu : nom, description, statut badge,
-                 count sections, actions.
+                 count sections, actions. Surface colorée via CardSurface
+                 tone="violet" (aligné sur WorkspaceDetailView → Menus).
 
 userStories :    ["*en tant qu'utilisateur je veux voir une carte compacte de mon menu"]
 status :         wip
@@ -21,6 +22,7 @@ import Link from "next/link";
 import { Pencil, Trash2, ExternalLink, ListTree } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { CardSurface } from "@/components/shared/AccentCard";
 import type { MenuRow } from "@/lib/menu/types";
 
 export type MenuCardProps = {
@@ -45,7 +47,7 @@ export function MenuCard({
   onDelete,
 }: MenuCardProps) {
   return (
-    <div className="flex h-full flex-col gap-3 rounded-lg border p-4">
+    <CardSurface tone="violet" className="flex h-full flex-col gap-3 p-4">
       <div>
         <div className="flex items-start justify-between gap-2">
           <span className="truncate font-medium">{menu.name}</span>
@@ -105,6 +107,6 @@ export function MenuCard({
           <Trash2 className="h-4 w-4" />
         </Button>
       </div>
-    </div>
+    </CardSurface>
   );
 }

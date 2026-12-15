@@ -14,8 +14,8 @@ flow :           utilisé par RecipeForm + actions/recipe.
 
 userStories :    ["*en tant qu'utilisateur je veux une validation Zod uniforme"]
 status :         wip
-pathChecked :    ✔true
-metaDataChecked : ✔true
+pathChecked :    ✔true 
+metaDataChecked : ✔true 
 scriptChecked :  ✔true
 */
 
