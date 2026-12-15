@@ -263,7 +263,7 @@ OPTIONNELS (omettre plutôt que "" ou null sauf indication) :
   • yieldUnit     : une valeur de "units" (ou null)
   • prepMinutes   (entier ≥ 0, ou null)
   • cookMinutes   (entier ≥ 0, ou null)
-
+ 
 ════════════════════════════════════════════════════════════════════════
 CHAMPS D'UN INGRÉDIENT (objet dans "ingredients[]" d'une recette)
 ════════════════════════════════════════════════════════════════════════

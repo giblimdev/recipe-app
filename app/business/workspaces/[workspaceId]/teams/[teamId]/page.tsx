@@ -37,7 +37,7 @@ export default async function TeamDetailPage({
 }) {
   await connection();
 
-  const session = await getSession();
+  const session = await getSession(); 
   if (!session) redirect("/auth/login");
 
   const { workspaceId, teamId } = await params;

@@ -28,7 +28,7 @@ useBy :          ["@/components/workspaces/WorkspaceDetailView.tsx"]
 userStories :    ["*en tant qu'utilisateur je veux voir et modifier les informations de mon workspace"]
 status :         wip
 pathChecked :    ✔true
-metaDataChecked : ✔true
+metaDataChecked : ✔true 
 scriptChecked :  ✔true
 */
 

@@ -1,0 +1,161 @@
+/*
+path :           components/menu-category/MenuCategoryList.tsx
+tag :            ["menu-category", "list", "dnd", "client", "restaurant-view"]
+projectId :      <UltimateBaseApp>
+type :           component
+generic :        false
+
+role :           Liste des catégories commerciales du menu en style "carte
+                 restaurant". Utilise SortableList variant="bare" pour
+                 contrôler tout le rendu. Chaque catégorie :
+                 - DragHandle `⋮⋮` opacity-0 → 100 au hover de la section.
+                 - MenuCategoryCard (titre centré + actions hover).
+                 - Chevron toggle replier/déplier (discret, hover).
+                 - Contenu articles (via `renderItemsForCategory`).
+                 - Séparateur décoratif (`· · ·`) entre sections.
+
+                 ⚠️ Les articles sont rendus par un composant enfant
+                 (`renderItemsForCategory(category)`) injecté par le parent
+                 (MenuDetailView) → permet à ce composant de rester
+                 découplé de MenuItemList.
+
+flow :           SortableList(variant="bare") → renderItem gère la section
+                 entière (header + items). Le DragHandle est fourni via
+                 handleProps (2e argument du renderItem).
+
+ecosystem :      MenuCategory = [...]
+relatedFiles :   ["@/components/dnd/SortableList.tsx", "@/components/dnd/DragHandle.tsx", "@/components/menu-category/MenuCategoryCard.tsx", "@/lib/menu-category/types.ts"]
+imports :        ["react", "lucide-react", "@/components/dnd/SortableList", "@/components/dnd/DragHandle", "@/components/menu-category/MenuCategoryCard", "@/lib/menu-category/types"]
+exports :        ["MenuCategoryList", "MenuCategoryListProps"]
+useBy :          ["@/components/menu/MenuDetailView.tsx"]
+
+userStories :    ["*en tant qu'utilisateur je veux réordonner les catégories de mon menu",
+                  "*en tant qu'utilisateur je veux un affichage type 'carte de restaurant' avec catégories et articles"]
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
+scriptChecked :  ✔true
+*/
+
+"use client";
+
+import { useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import {
+  SortableList,
+  type SortableHandleProps,
+} from "@/components/dnd/SortableList";
+import { DragHandle } from "@/components/dnd/DragHandle";
+import { MenuCategoryCard } from "@/components/menu-category/MenuCategoryCard";
+import type { MenuCategoryRow } from "@/lib/menu-category/types";
+
+export type MenuCategoryListProps = {
+  categories: MenuCategoryRow[];
+  itemCounts: Record<string, number>;
+  onReorder: (next: MenuCategoryRow[]) => void | Promise<void>;
+  onEdit: (category: MenuCategoryRow) => void;
+  onDelete: (category: MenuCategoryRow) => void;
+  renderItemsForCategory: (category: MenuCategoryRow) => React.ReactNode;
+};
+
+export function MenuCategoryList({
+  categories,
+  itemCounts,
+  onReorder,
+  onEdit,
+  onDelete,
+  renderItemsForCategory,
+}: MenuCategoryListProps) {
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+
+  const toggle = (id: string) =>
+    setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
+
+  const handleInternalReorder = (activeId: string, overId: string) => {
+    const oldIdx = categories.findIndex((c) => c.id === activeId);
+    const newIdx = categories.findIndex((c) => c.id === overId);
+    if (oldIdx === -1 || newIdx === -1 || oldIdx === newIdx) return;
+    const next = [...categories];
+    const [moved] = next.splice(oldIdx, 1);
+    next.splice(newIdx, 0, moved);
+    return onReorder(next);
+  };
+
+  return (
+    <SortableList
+      items={categories}
+      onReorder={handleInternalReorder}
+      variant="bare"
+    >
+      {(category: MenuCategoryRow, handleProps: SortableHandleProps) => {
+        const isOpen = expanded[category.id] ?? true;
+        const isLast =
+          categories.indexOf(category) === categories.length - 1;
+
+        return (
+          <section className="group/section pt-6">
+            {/* Header de section */}
+            <div className="flex items-center gap-2">
+              {/* DragHandle gauche (hover-only) */}
+              <div className="opacity-0 transition-opacity group-hover/section:opacity-100">
+                <DragHandle
+                  {...handleProps.attributes}
+                  {...handleProps.listeners}
+                  disabled={handleProps.disabled}
+                  ariaLabel={`Réordonner ${category.name}`}
+                />
+              </div>
+
+              {/* Titre centré + desc + actions hover */}
+              <div className="flex-1">
+                <MenuCategoryCard
+                  category={category}
+                  itemCount={itemCounts[category.id] ?? 0}
+                  onEdit={onEdit}
+                  onDelete={onDelete}
+                />
+              </div>
+
+              {/* Chevron toggle (hover-only) */}
+              <button
+                type="button"
+                onClick={() => toggle(category.id)}
+                aria-label={isOpen ? "Replier" : "Déplier"}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-muted group-hover/section:opacity-100"
+              >
+                {isOpen ? (
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+
+            {/* Séparateur décoratif sous le titre */}
+            <div
+              className="mx-auto mt-3 h-px w-16 bg-border"
+              aria-hidden="true"
+            />
+
+            {/* Contenu : articles */}
+            {isOpen && (
+              <div className="mt-4">{renderItemsForCategory(category)}</div>
+            )}
+
+            {/* Séparateur ornemental entre sections */}
+            {!isLast && (
+              <div
+                className="mt-8 flex items-center justify-center gap-2 text-muted-foreground/40"
+                aria-hidden="true"
+              >
+                <span className="text-xs">·</span>
+                <span className="text-xs">·</span>
+                <span className="text-xs">·</span>
+              </div>
+            )}
+          </section>
+        );
+      }}
+    </SortableList>
+  );
+}

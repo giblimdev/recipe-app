@@ -1,15 +1,39 @@
 /*
 path :           components/team/TeamCard.tsx
-tag :            ["team", "card", "client", "accent", "amber"]
+tag :            ["team", "card", "client", "accent", "amber", "polish"]
 projectId :      <UltimateBaseApp>
 type :           component
 generic :        false
 
-role :           Carte compacte d'une Team : nom, description, statut badge,
-                 count menus, actions. Surface colorée via CardSurface
+role :           Carte compacte d'une Team. Surface colorée via CardSurface
                  tone="amber" (aligné sur WorkspaceDetailView → Établissements).
+                 Design hiérarchisé aligné sur RecipeCard / IngredientCard /
+                 MenuCard :
+                 - Header : titre (h3 sémantique) + status badge (top-right).
+                 - Description (2 lignes max) en muted.
+                 - Meta-row : compteur de menus (icône + texte).
+                 - Footer meta séparé par une bordure pointillée (mt-auto).
+                 - Actions : Voir / Modifier / Supprimer alignées à droite.
 
-userStories :    ["*en tant qu'utilisateur je veux voir une carte compacte d'un établissement"]
+                 Améliorations vs version précédente :
+                 - Titre en `<h3>` (sémantique + taille `text-base`).
+                 - `min-w-0 flex-1` sur le wrapper titre → troncature fiable.
+                 - Bordure pointillée au-dessus du footer (`border-t
+                   border-dashed pt-2`).
+                 - `size-X` au lieu de `h-X w-X` (Tailwind v4).
+                 - `aria-hidden="true"` sur les icônes décoratives.
+                 - `leading-tight` sur le titre pour un meilleur rendu
+                   multi-lignes.
+
+flow :           team → CardSurface tone="amber" → header / meta / footer / actions.
+
+ecosystem :      Team = [...]
+relatedFiles :   ["@/components/shared/AccentCard.tsx", "@/lib/team/types.ts"]
+imports :        ["next/link", "lucide-react", "@/components/ui/button", "@/components/ui/badge", "@/components/shared/AccentCard", "@/lib/team/types"]
+exports :        ["TeamCard", "TeamCardProps"]
+useBy :          ["@/components/team/TeamGrid.tsx"]
+
+userStories :    ["*en tant qu'utilisateur je veux voir une carte compacte et lisible de mon établissement"]
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
@@ -35,57 +59,62 @@ export type TeamCardProps = {
 export function TeamCard({ workspaceId, team, onEdit, onDelete }: TeamCardProps) {
   return (
     <CardSurface tone="amber" className="flex h-full flex-col gap-3 p-4">
-      <div>
-        <div className="flex items-start justify-between gap-2">
-          <span className="truncate font-medium">{team.name}</span>
-          <Badge
-            variant={team.status === "ACTIVE" ? "default" : "secondary"}
-            className="shrink-0"
-          >
-            {team.status === "ACTIVE" ? "Actif" : "Archivé"}
-          </Badge>
+      {/* Header : titre + status badge */}
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-base font-semibold leading-tight">
+            {team.name}
+          </h3>
+          {team.description && (
+            <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+              {team.description}
+            </p>
+          )}
         </div>
-        {team.description && (
-          <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-            {team.description}
-          </p>
-        )}
+        <Badge
+          variant={team.status === "ACTIVE" ? "default" : "secondary"}
+          className="shrink-0"
+        >
+          {team.status === "ACTIVE" ? "Actif" : "Archivé"}
+        </Badge>
       </div>
 
-      <div className="flex items-center gap-1 text-xs text-muted-foreground">
-        <UtensilsCrossed className="h-3 w-3" />
+      {/* Meta-row : compteur de menus */}
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <UtensilsCrossed className="size-3" aria-hidden="true" />
         <span>
           {team.menuCount} menu{team.menuCount > 1 ? "s" : ""}
         </span>
       </div>
 
-      <div className="mt-auto flex items-center justify-end gap-1">
+      {/* Footer meta séparé + actions */}
+      <div className="mt-auto flex items-center justify-end gap-1 border-t border-dashed pt-2">
         <Link
           href={`/business/workspaces/${workspaceId}/teams/${team.id}`}
           aria-label={`Voir ${team.name}`}
-          className="inline-flex h-11 w-11 items-center justify-center rounded-md text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="inline-flex size-11 items-center justify-center rounded-md text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          <ExternalLink className="h-4 w-4" />
+          <ExternalLink className="size-4" aria-hidden="true" />
         </Link>
         <Button
           type="button"
           variant="ghost"
           size="icon"
-          className="h-11 w-11"
+          className="size-11"
           onClick={() => onEdit(team)}
           aria-label={`Modifier ${team.name}`}
         >
-          <Pencil className="h-4 w-4" />
+          <Pencil className="size-4" aria-hidden="true" />
         </Button>
         <Button
           type="button"
           variant="ghost"
           size="icon"
-          className="h-11 w-11 text-destructive"
+          className="size-11 text-destructive hover:text-destructive"
           onClick={() => onDelete(team)}
           aria-label={`Supprimer ${team.name}`}
         >
-          <Trash2 className="h-4 w-4" />
+          <Trash2 className="size-4" aria-hidden="true" />
         </Button>
       </div>
     </CardSurface>

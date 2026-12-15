@@ -10,7 +10,7 @@ role :           Alias des queries MenuItem.
                  - getRecipesForMenu(workspaceId)
 
 flow :           utilisé par les pages serveur.
-
+ 
 userStories :    ["*en tant qu'utilisateur je veux lister les articles d'une catégorie"]
 status :         wip
 pathChecked :    ✔true

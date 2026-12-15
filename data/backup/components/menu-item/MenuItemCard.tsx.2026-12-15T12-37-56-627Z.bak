@@ -1,0 +1,150 @@
+/*
+path :           components/menu-item/MenuItemCard.tsx
+tag :            ["menu-item", "card", "client", "admin", "violet"]
+projectId :      <UltimateBaseApp>
+type :           component
+generic :        false
+
+role :           Card admin d'un article de menu (utilisée en grille).
+                 Style CardSurface tone="violet" (aligné MenuCard).
+                 Affiche :
+                 - Nom + badge Rupture (si !isAvailable) en top-right.
+                 - Description (2 lignes max).
+                 - Badges caractéristiques (Végé, Vegan, Épicé, Sans gluten,
+                   Recette / Sans recette).
+                 - Actions Voir / Modifier / Supprimer en pied.
+                 Le DragHandle est fourni par SortableGrid (absolute top-
+                 right) — on laisse un padding top plus généreux (pt-12)
+                 pour ne pas qu'il chevauche le nom.
+
+flow :           item + callbacks → CardSurface violet + contenu + actions.
+
+ecosystem :      MenuItem = [...]
+relatedFiles :   ["@/components/shared/AccentCard.tsx", "@/lib/menu-item/types.ts"]
+imports :        ["next/link", "lucide-react", "@/components/ui/button", "@/components/ui/badge", "@/components/shared/AccentCard", "@/lib/menu-item/types"]
+exports :        ["MenuItemCard", "MenuItemCardProps"]
+useBy :          ["@/components/menu-item/MenuItemGrid.tsx"]
+
+userStories :    ["*en tant qu'admin je veux voir une card compacte et lisible de chaque article de menu"]
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
+scriptChecked :  ✔true
+*/
+
+"use client";
+
+import { Pencil, Trash2, Leaf, Flame, WheatOff, Ban, BookOpen, ChefHat } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { CardSurface } from "@/components/shared/AccentCard";
+import type { MenuItemRow } from "@/lib/menu-item/types";
+
+export type MenuItemCardProps = {
+  workspaceId: string;
+  teamId: string;
+  menuId: string;
+  item: MenuItemRow;
+  onEdit: (item: MenuItemRow) => void;
+  onDelete: (item: MenuItemRow) => void;
+};
+
+export function MenuItemCard({
+  workspaceId,
+  teamId,
+  menuId,
+  item,
+  onEdit,
+  onDelete,
+}: MenuItemCardProps) {
+  return (
+    <CardSurface
+      tone="violet"
+      className="flex h-full flex-col gap-3 p-4 pt-12"
+    >
+      {/* Header : nom + badge rupture */}
+      <div className="flex items-start justify-between gap-2">
+        <h3 className="truncate text-base font-semibold leading-tight">
+          {item.name}
+        </h3>
+        {!item.isAvailable && (
+          <Badge variant="destructive" className="shrink-0 text-[10px]">
+            <Ban className="mr-1 h-2.5 w-2.5" aria-hidden="true" />
+            Rupture
+          </Badge>
+        )}
+      </div>
+
+      {/* Description */}
+      {item.description && (
+        <p className="line-clamp-2 text-xs text-muted-foreground">
+          {item.description}
+        </p>
+      )}
+
+      {/* Badges caractéristiques */}
+      {(item.isVegetarian || item.isVegan || item.isSpicy || item.isGlutenFree || item.recipeId) && (
+        <div className="flex flex-wrap gap-1">
+          {item.isVegetarian && (
+            <Badge variant="outline" className="text-[10px]">
+              <Leaf className="mr-1 h-2.5 w-2.5" aria-hidden="true" />
+              Végé
+            </Badge>
+          )}
+          {item.isVegan && (
+            <Badge variant="outline" className="text-[10px]">
+              Vegan
+            </Badge>
+          )}
+          {item.isSpicy && (
+            <Badge variant="outline" className="text-[10px]">
+              <Flame className="mr-1 h-2.5 w-2.5" aria-hidden="true" />
+              Épicé
+            </Badge>
+          )}
+          {item.isGlutenFree && (
+            <Badge variant="outline" className="text-[10px]">
+              <WheatOff className="mr-1 h-2.5 w-2.5" aria-hidden="true" />
+              Sans gluten
+            </Badge>
+          )}
+          {item.recipeId ? (
+            <Badge variant="secondary" className="text-[10px]">
+              <ChefHat className="mr-1 h-2.5 w-2.5" aria-hidden="true" />
+              Recette
+            </Badge>
+          ) : (
+            <Badge variant="secondary" className="text-[10px]">
+              <BookOpen className="mr-1 h-2.5 w-2.5" aria-hidden="true" />
+              Sans recette
+            </Badge>
+          )}
+        </div>
+      )}
+
+      {/* Actions */}
+      <div className="mt-auto flex items-center justify-end gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-9"
+          onClick={() => onEdit(item)}
+          aria-label={`Modifier ${item.name}`}
+        >
+          <Pencil className="size-3.5" aria-hidden="true" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-9 text-destructive hover:text-destructive"
+          onClick={() => onDelete(item)}
+          aria-label={`Supprimer ${item.name}`}
+        >
+          <Trash2 className="size-3.5" aria-hidden="true" />
+        </Button>
+      </div>
+    </CardSurface>
+  );
+}

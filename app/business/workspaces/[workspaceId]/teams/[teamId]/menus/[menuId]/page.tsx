@@ -71,5 +71,5 @@ export default async function MenuDetailPage({
       items={items}
       recipes={recipes}
     />
-  );
+  ); 
 }

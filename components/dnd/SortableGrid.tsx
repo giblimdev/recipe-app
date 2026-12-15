@@ -6,11 +6,18 @@ type :           component
 generic :        true
 
 role :           Wrapper grille triable (@dnd-kit) avec rectSortingStrategy.
-                 Chaque carte porte une DragHandle positionnée en haut à droite
-                 en superposition (absolute) pour ne pas casser la mise en page.
-                 Grille responsive : 1 col mobile, 2 sm, 3 lg.
+                 Deux variants :
+                 - "default" (historique) : <div> avec bordure + bg-card
+                   + DragHandle absolute top-right. Utilisé par AllergenGrid,
+                   IngredientGrid, etc.
+                 - "bare" (NOUVEAU) : <div> sans bordure/bg + DragHandle
+                   absolute top-right. Le renderItem(item, handleProps) gère
+                   TOUT le rendu visuel de la carte. Utilisé par MenuItemGrid
+                   pour laisser MenuItemCard peindre lui-même son fond coloré
+                   + sa bordure (sans double border).
 
-flow :           identique à SortableList mais grille + rect strategy.
+flow :           identique à SortableList mais grille + rect strategy +
+                 variant.
 
 ecosystem :      Dnd = [
                    "@/components/dnd/DragHandle.tsx",
@@ -29,10 +36,11 @@ imports :        [
                    "@/components/dnd/DragHandle",
                    "@/lib/dnd/types",
                  ]
-exports :        ["SortableGrid", "SortableGridProps"]
-useBy :          ["@/components/allergen/AllergenGrid.tsx"]
+exports :        ["SortableGrid", "SortableGridProps", "SortableHandleProps"]
+useBy :          ["@/components/allergen/AllergenGrid.tsx", "@/components/ingredient/IngredientGrid.tsx", "@/components/menu-item/MenuItemGrid.tsx"]
 
-userStories :    ["*en tant qu'utilisateur je veux réorganiser une grille de cartes par drag & drop"]
+userStories :    ["*en tant qu'utilisateur je veux réorganiser une grille de cartes par drag & drop",
+                  "*en tant que dev je veux pouvoir rendre une grille 'bare' pour laisser le renderItem contrôler l'apparence"]
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
@@ -40,7 +48,6 @@ scriptChecked :  ✔true
 */
 
 "use client";
-// "use client" requis : DndContext + sensors + useSortable.
 
 import * as React from "react";
 import {
@@ -62,12 +69,19 @@ import { CSS } from "@dnd-kit/utilities";
 import { DragHandle } from "@/components/dnd/DragHandle";
 import type { SortableItemMeta } from "@/lib/dnd/types";
 
+export type SortableHandleProps = {
+  attributes: ReturnType<typeof useSortable>["attributes"];
+  listeners: ReturnType<typeof useSortable>["listeners"];
+  disabled: boolean;
+};
+
 export type SortableGridProps<T extends SortableItemMeta> = {
   items: T[];
   onReorder: (activeId: string, overId: string) => void | Promise<void>;
-  renderItem: (item: T) => React.ReactNode;
+  renderItem: (item: T, handleProps: SortableHandleProps) => React.ReactNode;
   disabled?: boolean;
   className?: string;
+  variant?: "default" | "bare";
 };
 
 export function SortableGrid<T extends SortableItemMeta>({
@@ -76,6 +90,7 @@ export function SortableGrid<T extends SortableItemMeta>({
   renderItem,
   disabled = false,
   className,
+  variant = "default",
 }: SortableGridProps<T>) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -104,9 +119,14 @@ export function SortableGrid<T extends SortableItemMeta>({
           }`}
         >
           {items.map((item) => (
-            <SortableCard key={item.id} id={item.id} disabled={disabled}>
-              {renderItem(item)}
-            </SortableCard>
+            <SortableCard
+              key={item.id}
+              id={item.id}
+              disabled={disabled}
+              variant={variant}
+              renderItem={renderItem}
+              item={item}
+            />
           ))}
         </div>
       </SortableContext>
@@ -114,14 +134,18 @@ export function SortableGrid<T extends SortableItemMeta>({
   );
 }
 
-function SortableCard({
+function SortableCard<T extends SortableItemMeta>({
   id,
   disabled,
-  children,
+  variant,
+  renderItem,
+  item,
 }: {
   id: string;
   disabled: boolean;
-  children: React.ReactNode;
+  variant: "default" | "bare";
+  renderItem: (item: T, handleProps: SortableHandleProps) => React.ReactNode;
+  item: T;
 }) {
   const {
     attributes,
@@ -137,6 +161,28 @@ function SortableCard({
     transition,
   };
 
+  const handleProps: SortableHandleProps = { attributes, listeners, disabled };
+
+  if (variant === "bare") {
+    return (
+      <div
+        ref={setNodeRef}
+        style={style}
+        className={`relative ${isDragging ? "z-10 opacity-70" : ""}`}
+      >
+        <div className="absolute right-1 top-1 z-10">
+          <DragHandle
+            {...attributes}
+            {...listeners}
+            disabled={disabled}
+            aria-label="Réorganiser"
+          />
+        </div>
+        {renderItem(item, handleProps)}
+      </div>
+    );
+  }
+
   return (
     <div
       ref={setNodeRef}
@@ -150,10 +196,10 @@ function SortableCard({
           {...attributes}
           {...listeners}
           disabled={disabled}
-          aria-label="Réorganiser cet allergène"
+          aria-label="Réorganiser"
         />
       </div>
-      {children}
+      {renderItem(item, handleProps)}
     </div>
   );
 }

@@ -4,7 +4,7 @@ tag :            ["workspace", "detail", "client", "inline-edit", "delete", "nav
 projectId :      <UltimateBaseApp>
 type :           component
 generic :        false
-
+ 
 role :           Vue client de la fiche workspace avec édition inline
                  (consultation ↔ édition en place, sans modale ni
                  FormWorkspace séparé — cf. guide §7.2). En mode consultation :
